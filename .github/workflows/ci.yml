@@ -76,5 +76,6 @@ jobs:
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}"
           docker pull "$IMAGE"
-          IMAGE="$IMAGE" docker compose up -d --no-deps cardlet
+          sed -i "s|CARDLET_IMAGE=.*|CARDLET_IMAGE=$IMAGE|" /opt/cardlet/.env
+          docker compose -f /opt/cardlet/docker-compose.yml up -d --no-deps cardlet
           docker image prune -f
