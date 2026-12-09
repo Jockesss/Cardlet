@@ -542,12 +542,62 @@ kbd {
 .stat-box.ok-text b  { color: var(--ok); }
 .stat-box.bad-text b { color: var(--bad); }
 
-.h2-trend { font-size: 15px; }
-.h2-trend.up   svg { stroke: var(--ok); }
-.h2-trend.down svg { stroke: var(--bad); }
-.h2-trend.hard svg { stroke: var(--warn); }
-.h2-trend.easy svg { stroke: var(--ok); }
+.h2-section {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin: 0 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.h2-section svg { flex-shrink: 0; }
+.h2-section.h2-up   svg { stroke: var(--ok); }
+.h2-section.h2-down svg { stroke: var(--bad); }
+.h2-section.h2-ok   svg { stroke: var(--ok); }
+.h2-section svg { stroke: var(--warn); }
 
+/* Rich stat item (hard / declining) */
+.stat-list-rich { list-style: none; margin: 0; padding: 0; }
+
+.stat-rich-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.stat-rich-item:last-child { border-bottom: 0; }
+
+.sri-main { flex: 1; min-width: 0; }
+.sri-word { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 2px; }
+.sri-en { font-size: 16px; font-weight: 700; }
+.sri-tr { font-size: 13px; }
+.sri-ru { font-size: 13px; margin-bottom: 6px; }
+.sri-history { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.dot-ok  { background: var(--ok); opacity: .8; }
+.dot-bad { background: var(--bad); opacity: .8; }
+
+.sri-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.sri-counts { font-size: 12px; white-space: nowrap; }
+
+/* Simple stat item (improving / easy) */
 .stat-list { list-style: none; margin: 0; padding: 0; }
 .stat-list li {
   display: flex;
@@ -559,6 +609,15 @@ kbd {
   font-size: 14px;
 }
 .stat-list li:last-child { border-bottom: 0; }
+
+.sri-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.sri-right .sri-history { display: flex; gap: 2px; }
+
 .stat-pct { font-size: 13px; font-weight: 700; white-space: nowrap; }
 .stat-pct.ok   { color: var(--ok); }
 .stat-pct.warn { color: var(--warn); }

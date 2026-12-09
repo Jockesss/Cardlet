@@ -85,45 +85,48 @@
         <h1>Статистика</h1>
       </div>
 
-      <div class="panel stats-summary-panel" id="stats-summary">
+      <p class="muted stats-empty" id="stats-empty" hidden>Ещё нет данных. Пройди несколько карточек!</p>
+
+      <div class="panel stats-summary-panel" id="stats-summary" hidden>
         <div class="stats-summary-grid">
-          <div class="stat-box"><b id="st-practiced">0</b><span>слов изучено</span></div>
+          <div class="stat-box"><b id="st-practiced">0</b><span>слов</span></div>
           <div class="stat-box"><b id="st-accuracy">—</b><span>точность</span></div>
-          <div class="stat-box ok-text"><b id="st-correct">0</b><span>верных ответов</span></div>
+          <div class="stat-box ok-text"><b id="st-correct">0</b><span>верно</span></div>
           <div class="stat-box bad-text"><b id="st-wrong">0</b><span>ошибок</span></div>
         </div>
       </div>
 
+      <div class="panel" id="panel-hard" hidden>
+        <h2 class="h2-section">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Нужно повторить
+        </h2>
+        <ul class="stat-list stat-list-rich" id="list-hard"></ul>
+      </div>
+
+      <div class="panel" id="panel-declining" hidden>
+        <h2 class="h2-section h2-down">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+          Стало хуже
+        </h2>
+        <ul class="stat-list stat-list-rich" id="list-declining"></ul>
+      </div>
+
       <div class="panel" id="panel-improving" hidden>
-        <h2 class="h2-trend up">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-          Стало лучше
+        <h2 class="h2-section h2-up">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          Прогресс
         </h2>
         <ul class="stat-list" id="list-improving"></ul>
       </div>
-      <div class="panel" id="panel-declining" hidden>
-        <h2 class="h2-trend down">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
-          Стало хуже
-        </h2>
-        <ul class="stat-list" id="list-declining"></ul>
-      </div>
-      <div class="panel" id="panel-hard" hidden>
-        <h2 class="h2-trend hard">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-          Трудные слова
-        </h2>
-        <ul class="stat-list" id="list-hard"></ul>
-      </div>
+
       <div class="panel" id="panel-easy" hidden>
-        <h2 class="h2-trend easy">
-          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          Уверенно знаешь
+        <h2 class="h2-section h2-ok">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          Знаешь уверенно
         </h2>
         <ul class="stat-list" id="list-easy"></ul>
       </div>
-
-      <p class="muted stats-empty" id="stats-empty" hidden>Ещё нет данных. Пройди несколько карточек!</p>
     </section>
 
     <!-- ========== Game ========== -->

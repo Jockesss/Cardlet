@@ -49,14 +49,16 @@ func ToDeckCard(c Card) deck.Card {
 
 // CardStat holds per-card practice statistics.
 type CardStat struct {
-	CardID   int
-	English  string
-	Russian  string
-	Correct  int
-	Wrong    int
-	Streak   int
-	History  []bool
-	LastSeen *time.Time
+	CardID        int        `json:"cardId"`
+	English       string     `json:"english"`
+	Russian       string     `json:"russian"`
+	Transcription string     `json:"transcription"`
+	Lesson        string     `json:"lesson"`
+	Correct       int        `json:"correct"`
+	Wrong         int        `json:"wrong"`
+	Streak        int        `json:"streak"`
+	History       []bool     `json:"history"`
+	LastSeen      *time.Time `json:"lastSeen"`
 }
 
 func (c *CardStat) Total() int { return c.Correct + c.Wrong }
@@ -366,10 +368,11 @@ func (d *DB) Record(ctx context.Context, cardID int, correct bool) error {
 // Report returns summary stats and four ranked lists.
 func (d *DB) Report(ctx context.Context) (Summary, []*CardStat, []*CardStat, []*CardStat, []*CardStat, error) {
 	rows, err := d.pool.Query(ctx, `
-		SELECT cs.card_id, c.english, c.russian,
+		SELECT cs.card_id, c.english, c.russian, c.transcription, COALESCE(l.name,''),
 		       cs.correct, cs.wrong, cs.streak, cs.history, cs.last_seen
 		FROM card_stats cs
 		JOIN cards c ON c.id = cs.card_id
+		LEFT JOIN lessons l ON l.id = c.lesson_id
 		WHERE cs.correct + cs.wrong > 0
 	`)
 	if err != nil {
@@ -383,7 +386,7 @@ func (d *DB) Report(ctx context.Context) (Summary, []*CardStat, []*CardStat, []*
 	for rows.Next() {
 		var s CardStat
 		var hRaw []byte
-		if err := rows.Scan(&s.CardID, &s.English, &s.Russian,
+		if err := rows.Scan(&s.CardID, &s.English, &s.Russian, &s.Transcription, &s.Lesson,
 			&s.Correct, &s.Wrong, &s.Streak, &hRaw, &s.LastSeen); err != nil {
 			return sum, nil, nil, nil, nil, err
 		}

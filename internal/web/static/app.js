@@ -416,24 +416,71 @@ async function openStats() {
 
 function renderStats(data) {
   const s = data.summary;
-  const pct = s.totalPracticed ? Math.round(s.accuracy * 100) : null;
+  const hasPracticed = s.totalPracticed > 0;
+  $("stats-empty").hidden = hasPracticed;
+  $("stats-summary").hidden = !hasPracticed;
+
+  if (!hasPracticed) return;
+
+  const pct = Math.round(s.accuracy * 100);
   $("st-practiced").textContent = s.totalPracticed;
-  $("st-accuracy").textContent = pct !== null ? pct + "%" : "—";
+  $("st-accuracy").textContent = pct + "%";
   $("st-correct").textContent = s.totalCorrect;
   $("st-wrong").textContent = s.totalWrong;
 
+  renderRichList("list-hard",      "panel-hard",      data.hard);
+  renderRichList("list-declining", "panel-declining", data.declining);
   renderStatList("list-improving", "panel-improving", data.improving);
-  renderStatList("list-declining", "panel-declining", data.declining);
-  renderStatList("list-hard",      "panel-hard",      data.hard);
   renderStatList("list-easy",      "panel-easy",      data.easy);
-
-  $("stats-empty").hidden = s.totalPracticed > 0;
-  $("stats-summary").hidden = false;
 }
 
 function cardPct(item) {
   const total = item.correct + item.wrong;
   return total ? Math.round(item.correct / total * 100) : 0;
+}
+
+function historyDotsHtml(history) {
+  if (!history || !history.length) return "";
+  return history.map(ok =>
+    `<span class="dot ${ok ? "dot-ok" : "dot-bad"}"></span>`
+  ).join("");
+}
+
+function renderRichList(listId, panelId, items) {
+  const panel = $(panelId);
+  if (!items || !items.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const list = $(listId);
+  list.innerHTML = "";
+  for (const item of items) {
+    const pct = cardPct(item);
+    const cls = pct >= 70 ? "ok" : pct >= 40 ? "warn" : "bad";
+    const total = item.correct + item.wrong;
+    const li = document.createElement("li");
+    li.className = "stat-rich-item";
+    li.innerHTML = `
+      <div class="sri-main">
+        <div class="sri-word">
+          <b class="sri-en"></b>
+          <span class="sri-tr muted"></span>
+        </div>
+        <div class="sri-ru muted"></div>
+        <div class="sri-history"></div>
+      </div>
+      <div class="sri-score">
+        <span class="stat-pct"></span>
+        <span class="sri-counts muted"></span>
+      </div>`;
+    li.querySelector(".sri-en").textContent = item.english;
+    li.querySelector(".sri-tr").textContent = item.transcription ? " " + item.transcription : "";
+    li.querySelector(".sri-ru").textContent = item.russian;
+    li.querySelector(".sri-history").innerHTML = historyDotsHtml(item.history);
+    const badge = li.querySelector(".stat-pct");
+    badge.textContent = pct + "%";
+    badge.className = "stat-pct " + cls;
+    li.querySelector(".sri-counts").textContent = `${item.correct} / ${total}`;
+    list.appendChild(li);
+  }
 }
 
 function renderStatList(listId, panelId, items) {
@@ -446,10 +493,11 @@ function renderStatList(listId, panelId, items) {
     const pct = cardPct(item);
     const cls = pct >= 70 ? "ok" : pct >= 40 ? "warn" : "bad";
     const li = document.createElement("li");
-    li.innerHTML = "<div><b></b><span class='muted'></span></div><span class='stat-pct'></span>";
+    li.innerHTML = "<div><b></b><span class='muted'></span></div><div class='sri-right'><span class='stat-pct'></span><span class='sri-history'></span></div>";
     li.querySelector("b").textContent = item.english;
     li.querySelector("span.muted").textContent = " — " + item.russian;
-    const badge = li.querySelector("span.stat-pct");
+    li.querySelector(".sri-history").innerHTML = historyDotsHtml(item.history);
+    const badge = li.querySelector(".stat-pct");
     badge.textContent = pct + "%";
     badge.className = "stat-pct " + cls;
     list.appendChild(li);
