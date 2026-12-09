@@ -38,13 +38,20 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: cardlet
+  name: cardlet-https
   namespace: default
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
 spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - 92-38-167-92.sslip.io
+      secretName: cardlet-tls
   rules:
-    - http:
+    - host: 92-38-167-92.sslip.io
+      http:
         paths:
           - path: /
             pathType: Prefix
