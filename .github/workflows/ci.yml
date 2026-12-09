@@ -66,22 +66,12 @@ jobs:
   # ── 3. Деплой на сервер ─────────────────────────────────────────────────────
   deploy:
     name: Deploy
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     needs: build
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
-    environment: production
     steps:
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-
       - name: Deploy
-        env:
-          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
         run: |
-          mkdir -p ~/.kube
-          printf '%s\n' "$KUBECONFIG_DATA" > ~/.kube/config
-          chmod 600 ~/.kube/config
-
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}"
           kubectl set image deployment/cardlet cardlet=$IMAGE
           kubectl rollout status deployment/cardlet --timeout=120s
