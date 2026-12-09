@@ -1,0 +1,383 @@
+// Package db provides PostgreSQL-backed storage for cards and statistics.
+package db
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Jockesss/cardlet/internal/deck"
+)
+
+const historyLen = 10
+
+// DB wraps a connection pool.
+type DB struct {
+	pool *pgxpool.Pool
+}
+
+// Card is a flashcard row from the database.
+type Card struct {
+	ID            int
+	LessonID      int
+	Lesson        string
+	English       string
+	Russian       string
+	Transcription string
+	Pronunciation string
+	Example       string
+	Learned       bool
+}
+
+// ToDeckCard converts a DB card to the deck.Card type used by quiz logic.
+func ToDeckCard(c Card) deck.Card {
+	return deck.Card{
+		English:       c.English,
+		Russian:       c.Russian,
+		Transcription: c.Transcription,
+		Example:       c.Example,
+		Lesson:        c.Lesson,
+	}
+}
+
+// CardStat holds per-card practice statistics.
+type CardStat struct {
+	CardID   int
+	English  string
+	Russian  string
+	Correct  int
+	Wrong    int
+	Streak   int
+	History  []bool
+	LastSeen *time.Time
+}
+
+func (c *CardStat) Total() int { return c.Correct + c.Wrong }
+
+func (c *CardStat) Accuracy() float64 {
+	if t := c.Total(); t > 0 {
+		return float64(c.Correct) / float64(t)
+	}
+	return 0
+}
+
+func (c *CardStat) Trend() string {
+	n := len(c.History)
+	if n < 5 {
+		return ""
+	}
+	recent := avg(c.History[n-3:])
+	older := avg(c.History[:n-3])
+	switch {
+	case recent >= older+0.3:
+		return "up"
+	case recent <= older-0.3:
+		return "down"
+	}
+	return ""
+}
+
+func avg(h []bool) float64 {
+	var n int
+	for _, ok := range h {
+		if ok {
+			n++
+		}
+	}
+	return float64(n) / float64(len(h))
+}
+
+// Summary holds aggregate session stats.
+type Summary struct {
+	TotalPracticed int     `json:"totalPracticed"`
+	TotalCorrect   int     `json:"totalCorrect"`
+	TotalWrong     int     `json:"totalWrong"`
+	Accuracy       float64 `json:"accuracy"`
+}
+
+// LessonInfo is returned by Lessons.
+type LessonInfo struct {
+	Name    string `json:"name"`
+	Total   int    `json:"total"`
+	Learned int    `json:"learned"`
+}
+
+// New creates a connection pool and verifies connectivity.
+func New(ctx context.Context, connStr string) (*DB, error) {
+	pool, err := pgxpool.New(ctx, connStr)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &DB{pool: pool}, nil
+}
+
+func (d *DB) Close() { d.pool.Close() }
+
+// Migrate creates tables if they do not already exist.
+func (d *DB) Migrate(ctx context.Context) error {
+	_, err := d.pool.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS lessons (
+			id   SERIAL PRIMARY KEY,
+			name TEXT NOT NULL UNIQUE
+		);
+		CREATE TABLE IF NOT EXISTS cards (
+			id            SERIAL PRIMARY KEY,
+			lesson_id     INTEGER REFERENCES lessons(id),
+			english       TEXT NOT NULL,
+			russian       TEXT NOT NULL,
+			transcription TEXT NOT NULL DEFAULT '',
+			pronunciation TEXT NOT NULL DEFAULT '',
+			example       TEXT NOT NULL DEFAULT '',
+			learned       BOOLEAN NOT NULL DEFAULT FALSE,
+			created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE(lesson_id, english)
+		);
+		CREATE TABLE IF NOT EXISTS card_stats (
+			card_id   INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+			correct   INTEGER NOT NULL DEFAULT 0,
+			wrong     INTEGER NOT NULL DEFAULT 0,
+			streak    INTEGER NOT NULL DEFAULT 0,
+			history   JSONB NOT NULL DEFAULT '[]',
+			last_seen TIMESTAMPTZ
+		);
+	`)
+	return err
+}
+
+// Lessons returns per-lesson card counts and the grand total.
+func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
+	rows, err := d.pool.Query(ctx, `
+		SELECT l.name,
+		       COUNT(c.id),
+		       COUNT(c.id) FILTER (WHERE c.learned)
+		FROM lessons l
+		JOIN cards c ON c.lesson_id = l.id
+		GROUP BY l.id, l.name
+		ORDER BY l.id
+	`)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var lessons []LessonInfo
+	total := 0
+	for rows.Next() {
+		var li LessonInfo
+		if err := rows.Scan(&li.Name, &li.Total, &li.Learned); err != nil {
+			return nil, 0, err
+		}
+		lessons = append(lessons, li)
+		total += li.Total
+	}
+	return lessons, total, rows.Err()
+}
+
+// Cards returns cards filtered by lesson substring and learned status.
+func (d *DB) Cards(ctx context.Context, lesson string, all bool) ([]Card, error) {
+	q := `
+		SELECT c.id, c.lesson_id, COALESCE(l.name,''), c.english, c.russian,
+		       c.transcription, c.pronunciation, c.example, c.learned
+		FROM cards c
+		LEFT JOIN lessons l ON l.id = c.lesson_id
+		WHERE ($1::text = '' OR LOWER(l.name) LIKE '%' || LOWER($1) || '%')
+		  AND ($2 OR c.learned = FALSE)
+		ORDER BY c.id
+	`
+	rows, err := d.pool.Query(ctx, q, lesson, all)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var cards []Card
+	for rows.Next() {
+		var c Card
+		if err := rows.Scan(&c.ID, &c.LessonID, &c.Lesson, &c.English, &c.Russian,
+			&c.Transcription, &c.Pronunciation, &c.Example, &c.Learned); err != nil {
+			return nil, err
+		}
+		cards = append(cards, c)
+	}
+	return cards, rows.Err()
+}
+
+// CardByID fetches a single card.
+func (d *DB) CardByID(ctx context.Context, id int) (Card, error) {
+	var c Card
+	err := d.pool.QueryRow(ctx, `
+		SELECT c.id, c.lesson_id, COALESCE(l.name,''), c.english, c.russian,
+		       c.transcription, c.pronunciation, c.example, c.learned
+		FROM cards c
+		LEFT JOIN lessons l ON l.id = c.lesson_id
+		WHERE c.id = $1
+	`, id).Scan(&c.ID, &c.LessonID, &c.Lesson, &c.English, &c.Russian,
+		&c.Transcription, &c.Pronunciation, &c.Example, &c.Learned)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, errors.New("card not found")
+	}
+	return c, err
+}
+
+// Record saves one practice attempt for a card.
+func (d *DB) Record(ctx context.Context, cardID int, correct bool) error {
+	var prevCorrect, prevWrong, prevStreak int
+	var hRaw []byte
+
+	err := d.pool.QueryRow(ctx, `
+		SELECT correct, wrong, streak, history FROM card_stats WHERE card_id = $1
+	`, cardID).Scan(&prevCorrect, &prevWrong, &prevStreak, &hRaw)
+
+	var h []bool
+	if err == nil {
+		_ = json.Unmarshal(hRaw, &h)
+	}
+
+	h = append(h, correct)
+	if len(h) > historyLen {
+		h = h[len(h)-historyLen:]
+	}
+	hBytes, _ := json.Marshal(h)
+
+	newCorrect, newWrong, newStreak := prevCorrect, prevWrong, prevStreak
+	if correct {
+		newCorrect++
+		newStreak++
+	} else {
+		newWrong++
+		newStreak = 0
+	}
+
+	_, err = d.pool.Exec(ctx, `
+		INSERT INTO card_stats (card_id, correct, wrong, streak, history, last_seen)
+		VALUES ($1, $2, $3, $4, $5, NOW())
+		ON CONFLICT (card_id) DO UPDATE SET
+			correct   = $2,
+			wrong     = $3,
+			streak    = $4,
+			history   = $5,
+			last_seen = NOW()
+	`, cardID, newCorrect, newWrong, newStreak, hBytes)
+	return err
+}
+
+// Report returns summary stats and four ranked lists.
+func (d *DB) Report(ctx context.Context) (Summary, []*CardStat, []*CardStat, []*CardStat, []*CardStat, error) {
+	rows, err := d.pool.Query(ctx, `
+		SELECT cs.card_id, c.english, c.russian,
+		       cs.correct, cs.wrong, cs.streak, cs.history, cs.last_seen
+		FROM card_stats cs
+		JOIN cards c ON c.id = cs.card_id
+		WHERE cs.correct + cs.wrong > 0
+	`)
+	if err != nil {
+		return Summary{}, nil, nil, nil, nil, err
+	}
+	defer rows.Close()
+
+	var allStats []*CardStat
+	var sum Summary
+
+	for rows.Next() {
+		var s CardStat
+		var hRaw []byte
+		if err := rows.Scan(&s.CardID, &s.English, &s.Russian,
+			&s.Correct, &s.Wrong, &s.Streak, &hRaw, &s.LastSeen); err != nil {
+			return sum, nil, nil, nil, nil, err
+		}
+		_ = json.Unmarshal(hRaw, &s.History)
+		allStats = append(allStats, &s)
+		sum.TotalPracticed++
+		sum.TotalCorrect += s.Correct
+		sum.TotalWrong += s.Wrong
+	}
+	if err := rows.Err(); err != nil {
+		return sum, nil, nil, nil, nil, err
+	}
+
+	if t := sum.TotalCorrect + sum.TotalWrong; t > 0 {
+		sum.Accuracy = float64(sum.TotalCorrect) / float64(t)
+	}
+
+	var improving, declining, hard, easy []*CardStat
+	for _, s := range allStats {
+		switch s.Trend() {
+		case "up":
+			improving = append(improving, s)
+		case "down":
+			declining = append(declining, s)
+		}
+		if s.Total() >= 3 {
+			hard = append(hard, s)
+			easy = append(easy, s)
+		}
+	}
+
+	sort.Slice(hard, func(i, j int) bool { return hard[i].Accuracy() < hard[j].Accuracy() })
+	sort.Slice(easy, func(i, j int) bool { return easy[i].Accuracy() > easy[j].Accuracy() })
+	sort.Slice(improving, func(i, j int) bool { return improving[i].Accuracy() > improving[j].Accuracy() })
+	sort.Slice(declining, func(i, j int) bool { return declining[i].Accuracy() < declining[j].Accuracy() })
+
+	cap10 := func(sl []*CardStat) []*CardStat {
+		if len(sl) > 10 {
+			return sl[:10]
+		}
+		return sl
+	}
+	return sum, cap10(improving), cap10(declining), cap10(hard), cap10(easy), nil
+}
+
+// BulkImport inserts cards from a deck slice, skipping duplicates.
+func (d *DB) BulkImport(ctx context.Context, cards []deck.Card) (int, error) {
+	tx, err := d.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	lessonCache := map[string]int{}
+	imported := 0
+
+	for _, c := range cards {
+		lesson := c.Lesson
+		if lesson == "" {
+			lesson = "Без урока"
+		}
+
+		lessonID, ok := lessonCache[lesson]
+		if !ok {
+			var id int
+			err := tx.QueryRow(ctx, `
+				INSERT INTO lessons (name) VALUES ($1)
+				ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+				RETURNING id
+			`, lesson).Scan(&id)
+			if err != nil {
+				return 0, err
+			}
+			lessonCache[lesson] = id
+			lessonID = id
+		}
+
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO cards (lesson_id, english, russian, transcription, example)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (lesson_id, english) DO NOTHING
+		`, lessonID, c.English, c.Russian, c.Transcription, c.Example)
+		if err != nil {
+			return 0, err
+		}
+		imported += int(tag.RowsAffected())
+	}
+
+	return imported, tx.Commit(ctx)
+}

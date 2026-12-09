@@ -20,16 +20,8 @@ spec:
           ports:
             - containerPort: 8080
           env:
-            - name: CARDLET_FILE
-              value: /data/words.md
-          volumeMounts:
-            - name: words
-              mountPath: /data
-      volumes:
-        - name: words
-          hostPath:
-            path: /opt/cardlet/data   # папка на сервере с твоими md-файлами
-            type: DirectoryOrCreate
+            - name: CARDLET_DB
+              value: "postgres://cardlet:cardlet123@postgres:5432/cardlet?sslmode=disable"
 ---
 apiVersion: v1
 kind: Service

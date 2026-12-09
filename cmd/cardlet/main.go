@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Jockesss/cardlet/internal/db"
 	"github.com/Jockesss/cardlet/internal/deck"
 	"github.com/Jockesss/cardlet/internal/quiz"
 	"github.com/Jockesss/cardlet/internal/web"
@@ -22,24 +24,63 @@ import (
 
 func main() {
 	var (
-		file    = flag.String("file", defaultFile(), "markdown file or folder with words (env CARDLET_FILE)")
-		mode    = flag.String("mode", "ru-en", "direction: ru-en, en-ru or mix")
-		count   = flag.Int("n", 20, "number of cards per session (0 = all)")
-		lesson  = flag.String("lesson", "", "only cards whose lesson or section contains this text")
-		all     = flag.Bool("all", false, "include cards marked as learned (🟢)")
-		noRetry = flag.Bool("no-retry", false, "don't re-ask wrong cards at the end")
-		list    = flag.Bool("list", false, "list lessons and card counts, then exit")
-		webMode = flag.Bool("web", false, "start the web UI instead of the terminal game")
-		addr    = flag.String("addr", "localhost:8080", "address for the web UI")
-		noOpen  = flag.Bool("no-open", false, "don't open the browser automatically (with -web)")
+		file       = flag.String("file", defaultFile(), "markdown file or folder with words (env CARDLET_FILE)")
+		dsn        = flag.String("db", os.Getenv("CARDLET_DB"), "PostgreSQL DSN (env CARDLET_DB)")
+		importFile = flag.String("import", "", "import cards from markdown file into DB, then exit")
+		mode       = flag.String("mode", "ru-en", "direction: ru-en, en-ru or mix")
+		count      = flag.Int("n", 20, "number of cards per session (0 = all)")
+		lesson     = flag.String("lesson", "", "only cards whose lesson or section contains this text")
+		all        = flag.Bool("all", false, "include cards marked as learned (🟢)")
+		noRetry    = flag.Bool("no-retry", false, "don't re-ask wrong cards at the end")
+		list       = flag.Bool("list", false, "list lessons and card counts, then exit")
+		webMode    = flag.Bool("web", false, "start the web UI instead of the terminal game")
+		addr       = flag.String("addr", "localhost:8080", "address for the web UI")
+		noOpen     = flag.Bool("no-open", false, "don't open the browser automatically (with -web)")
 	)
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: cardlet [flags]\n\nFlags:\n")
 		flag.PrintDefaults()
-		fmt.Fprintf(os.Stderr, "\nExamples:\n  cardlet\n  cardlet -mode mix -n 30\n  cardlet -lesson \"day\" -mode en-ru\n  cardlet -list\n  cardlet -web\n")
+		fmt.Fprintf(os.Stderr, "\nExamples:\n  cardlet -web -db $CARDLET_DB\n  cardlet -import words.md -db $CARDLET_DB\n  cardlet -mode mix -n 30\n")
 	}
 	flag.Parse()
 
+	ctx := context.Background()
+
+	// DB-backed import mode.
+	if *importFile != "" {
+		if *dsn == "" {
+			fail("import requires -db or CARDLET_DB")
+		}
+		database, err := db.New(ctx, *dsn)
+		if err != nil {
+			fail("connect db: %v", err)
+		}
+		defer database.Close()
+		if err := database.Migrate(ctx); err != nil {
+			fail("migrate: %v", err)
+		}
+		cards, err := deck.Load(*importFile)
+		if err != nil {
+			fail("load: %v", err)
+		}
+		n, err := database.BulkImport(ctx, cards)
+		if err != nil {
+			fail("import: %v", err)
+		}
+		fmt.Printf("imported %d new cards (skipped %d duplicates)\n", n, len(cards)-n)
+		return
+	}
+
+	// Web mode requires a database.
+	if *webMode {
+		if *dsn == "" {
+			fail("web mode requires -db or CARDLET_DB env var")
+		}
+		serveDB(ctx, *dsn, *addr, !*noOpen)
+		return
+	}
+
+	// Terminal mode (always file-based).
 	var dir quiz.Direction
 	switch strings.ToLower(*mode) {
 	case "ru-en", "ru":
@@ -50,11 +91,6 @@ func main() {
 		dir = quiz.Mixed
 	default:
 		fail("unknown -mode %q (use ru-en, en-ru or mix)", *mode)
-	}
-
-	if *webMode {
-		serve(*file, *addr, !*noOpen)
-		return
 	}
 
 	cards, err := deck.Load(*file)
@@ -88,6 +124,40 @@ func defaultFile() string {
 	return filepath.Join(home, "Desktop", "my_library", "English", "Words to learn.md")
 }
 
+func serveDB(ctx context.Context, dsn, addr string, openBrowser bool) {
+	database, err := db.New(ctx, dsn)
+	if err != nil {
+		fail("connect db: %v", err)
+	}
+	if err := database.Migrate(ctx); err != nil {
+		fail("migrate: %v", err)
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		host, _, _ := net.SplitHostPort(addr)
+		ln, err = net.Listen("tcp", net.JoinHostPort(host, "0"))
+	}
+	if err != nil {
+		fail("can't listen on %s: %v", addr, err)
+	}
+
+	host, _, _ := net.SplitHostPort(addr)
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	if host == "" || host == "0.0.0.0" {
+		host = "localhost"
+	}
+	url := "http://" + net.JoinHostPort(host, port)
+	fmt.Printf("\n  🃏 Cardlet запущен: %s\n", url)
+	fmt.Printf("     Остановить: Ctrl+C\n\n")
+	if openBrowser {
+		openURL(url)
+	}
+	if err := http.Serve(ln, web.New(database).Handler()); err != nil {
+		fail("server: %v", err)
+	}
+}
+
 func printLessons(cards []deck.Card) {
 	type stat struct{ total, learned int }
 	stats := map[string]*stat{}
@@ -118,39 +188,6 @@ func printLessons(cards []deck.Card) {
 func fail(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "cardlet: "+format+"\n", a...)
 	os.Exit(1)
-}
-
-func serve(file, addr string, openBrowser bool) {
-	cards, err := deck.Load(file)
-	if err != nil {
-		fail("can't read words: %v", err)
-	}
-
-	ln, err := net.Listen("tcp", addr)
-	if errors.Is(err, syscall.EADDRINUSE) {
-		// Port is busy: fall back to any free port on the same host.
-		host, _, _ := net.SplitHostPort(addr)
-		ln, err = net.Listen("tcp", net.JoinHostPort(host, "0"))
-	}
-	if err != nil {
-		fail("can't listen on %s: %v", addr, err)
-	}
-
-	host, _, _ := net.SplitHostPort(addr)
-	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	if host == "" || host == "0.0.0.0" {
-		host = "localhost"
-	}
-	url := "http://" + net.JoinHostPort(host, port)
-	fmt.Printf("\n  🃏 Cardlet запущен: %s\n", url)
-	fmt.Printf("     Слов: %d (%s)\n", len(cards), file)
-	fmt.Printf("     Остановить: Ctrl+C\n\n")
-	if openBrowser {
-		openURL(url)
-	}
-	if err := http.Serve(ln, web.New(file).Handler()); err != nil {
-		fail("server: %v", err)
-	}
 }
 
 func openURL(url string) {

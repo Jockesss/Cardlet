@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -11,31 +12,34 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/Jockesss/cardlet/internal/db"
 	"github.com/Jockesss/cardlet/internal/deck"
 	"github.com/Jockesss/cardlet/internal/quiz"
-	"github.com/Jockesss/cardlet/internal/stats"
 )
 
 //go:embed static
 var staticFS embed.FS
 
-// Server holds the deck of the current session. The notes file is re-read
-// on every new session, so edits in Obsidian show up without a restart.
+// Store is the data backend used by the server.
+type Store interface {
+	Lessons(ctx context.Context) ([]db.LessonInfo, int, error)
+	Cards(ctx context.Context, lesson string, all bool) ([]db.Card, error)
+	CardByID(ctx context.Context, id int) (db.Card, error)
+	Record(ctx context.Context, cardID int, correct bool) error
+	Report(ctx context.Context) (db.Summary, []*db.CardStat, []*db.CardStat, []*db.CardStat, []*db.CardStat, error)
+}
+
+// Server holds the active session state.
 type Server struct {
-	file  string
-	stats *stats.Store
+	store Store
 
 	mu    sync.RWMutex
-	cards []deck.Card
+	cards map[int]db.Card // card_id -> Card for the current session
 	index *quiz.Index
 }
 
-func New(file string) *Server {
-	st := stats.NewStore(file)
-	if err := st.Load(); err != nil {
-		log.Printf("stats: load error: %v", err)
-	}
-	return &Server{file: file, stats: st}
+func New(store Store) *Server {
+	return &Server{store: store}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -49,33 +53,13 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-type lessonInfo struct {
-	Name    string `json:"name"`
-	Total   int    `json:"total"`
-	Learned int    `json:"learned"`
-}
-
 func (s *Server) lessons(w http.ResponseWriter, r *http.Request) {
-	cards, err := deck.Load(s.file)
+	lessons, total, err := s.store.Lessons(r.Context())
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, "не удалось прочитать файл: "+err.Error())
+		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
 		return
 	}
-	var out []lessonInfo
-	pos := map[string]int{}
-	for _, c := range cards {
-		i, ok := pos[c.Lesson]
-		if !ok {
-			i = len(out)
-			pos[c.Lesson] = i
-			out = append(out, lessonInfo{Name: c.Lesson})
-		}
-		out[i].Total++
-		if c.Learned() {
-			out[i].Learned++
-		}
-	}
-	writeJSON(w, map[string]any{"file": s.file, "total": len(cards), "lessons": out})
+	writeJSON(w, map[string]any{"total": total, "lessons": lessons})
 }
 
 type sessionRequest struct {
@@ -89,11 +73,10 @@ type question struct {
 	ID            int    `json:"id"`
 	Dir           string `json:"dir"`
 	Prompt        string `json:"prompt"`
-	Transcription string `json:"transcription,omitempty"` // only for en-ru prompts
+	Transcription string `json:"transcription,omitempty"`
 	Lesson        string `json:"lesson"`
-	Section       string `json:"section"`
 	Hint          string `json:"hint"`
-	English       string `json:"english"` // for text-to-speech
+	English       string `json:"english"`
 }
 
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
@@ -102,37 +85,45 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "bad request")
 		return
 	}
-	all, err := deck.Load(s.file)
+
+	cards, err := s.store.Cards(r.Context(), req.Lesson, req.All)
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, "не удалось прочитать файл: "+err.Error())
+		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
 		return
 	}
 
-	s.mu.Lock()
-	s.cards = all
-	s.index = quiz.NewIndex(all)
-	s.mu.Unlock()
-
-	// Pick cards by index into the full deck so ids stay stable.
-	var ids []int
-	for i, c := range all {
-		if len(deck.Filter([]deck.Card{c}, req.Lesson, req.All)) == 1 {
-			ids = append(ids, i)
-		}
+	ids := make([]int, len(cards))
+	for i := range cards {
+		ids[i] = i
 	}
 	rand.Shuffle(len(ids), func(i, j int) { ids[i], ids[j] = ids[j], ids[i] })
 	if req.Count > 0 && req.Count < len(ids) {
 		ids = ids[:req.Count]
 	}
 
+	// Build session cache and quiz index from all fetched cards.
+	sessionCards := make(map[int]db.Card, len(cards))
+	deckCards := make([]deck.Card, len(cards))
+	for i, c := range cards {
+		sessionCards[c.ID] = c
+		deckCards[i] = db.ToDeckCard(c)
+	}
+
+	idx := quiz.NewIndex(deckCards)
+
+	s.mu.Lock()
+	s.cards = sessionCards
+	s.index = idx
+	s.mu.Unlock()
+
 	qs := make([]question, 0, len(ids))
-	for _, id := range ids {
-		c := all[id]
+	for _, i := range ids {
+		c := cards[i]
 		dir := req.Mode
 		if dir != "ru-en" && dir != "en-ru" {
 			dir = [2]string{"ru-en", "en-ru"}[rand.IntN(2)]
 		}
-		q := question{ID: id, Dir: dir, Lesson: c.Lesson, Section: c.Section, English: c.English}
+		q := question{ID: c.ID, Dir: dir, Lesson: c.Lesson, English: c.English}
 		if dir == "ru-en" {
 			q.Prompt, q.Hint = c.Russian, quiz.Hint(c.English)
 		} else {
@@ -155,13 +146,21 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "bad request")
 		return
 	}
+
 	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if req.ID < 0 || req.ID >= len(s.cards) {
-		httpError(w, http.StatusBadRequest, "unknown card "+strconv.Itoa(req.ID))
-		return
+	c, ok := s.cards[req.ID]
+	idx := s.index
+	s.mu.RUnlock()
+
+	if !ok {
+		var err error
+		c, err = s.store.CardByID(r.Context(), req.ID)
+		if err != nil {
+			httpError(w, http.StatusBadRequest, "unknown card "+strconv.Itoa(req.ID))
+			return
+		}
 	}
-	c := s.cards[req.ID]
+
 	dir := quiz.EnToRu
 	answer := c.Russian
 	if req.Dir == "ru-en" {
@@ -170,7 +169,8 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 
 	verdict := "wrong"
 	if req.Answer != "" {
-		switch quiz.Check(req.Answer, s.index.Accepted(c, dir), dir == quiz.RuToEn) {
+		dc := db.ToDeckCard(c)
+		switch quiz.Check(req.Answer, idx.Accepted(dc, dir), dir == quiz.RuToEn) {
 		case quiz.Correct:
 			verdict = "correct"
 		case quiz.Typo:
@@ -179,7 +179,7 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 	}
 
 	correct := verdict == "correct" || verdict == "typo"
-	if err := s.stats.Record(c.English, c.Russian, correct); err != nil {
+	if err := s.store.Record(r.Context(), c.ID, correct); err != nil {
 		log.Printf("stats: record error: %v", err)
 	}
 
@@ -189,12 +189,17 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 		"english":       c.English,
 		"russian":       c.Russian,
 		"transcription": c.Transcription,
+		"pronunciation": c.Pronunciation,
 		"example":       c.Example,
 	})
 }
 
-func (s *Server) statsReport(w http.ResponseWriter, _ *http.Request) {
-	sum, improving, declining, hard, easy := s.stats.Report()
+func (s *Server) statsReport(w http.ResponseWriter, r *http.Request) {
+	sum, improving, declining, hard, easy, err := s.store.Report(r.Context())
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
+		return
+	}
 	writeJSON(w, map[string]any{
 		"summary":   sum,
 		"improving": improving,

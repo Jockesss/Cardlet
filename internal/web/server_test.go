@@ -1,29 +1,101 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Jockesss/cardlet/internal/db"
 )
 
-const notes = `### Lesson 1
+// fakeStore is an in-memory Store for tests.
+type fakeStore struct {
+	cards []db.Card
+	stats map[int]*db.CardStat
+}
 
-| English | Транскрипция | Русский | Статус |
-|---|---|---|---|
-| wallet | /ˈwɒlɪt/ | кошелёк (мужской) | ⚪ |
-| keys | /kiːz/ | ключи | 🟢 |
-`
+func newFakeStore(cards []db.Card) *fakeStore {
+	return &fakeStore{cards: cards, stats: map[int]*db.CardStat{}}
+}
+
+func (f *fakeStore) Lessons(_ context.Context) ([]db.LessonInfo, int, error) {
+	m := map[string]*db.LessonInfo{}
+	var order []string
+	for _, c := range f.cards {
+		li, ok := m[c.Lesson]
+		if !ok {
+			li = &db.LessonInfo{Name: c.Lesson}
+			m[c.Lesson] = li
+			order = append(order, c.Lesson)
+		}
+		li.Total++
+		if c.Learned {
+			li.Learned++
+		}
+	}
+	out := make([]db.LessonInfo, len(order))
+	total := 0
+	for i, name := range order {
+		out[i] = *m[name]
+		total += out[i].Total
+	}
+	return out, total, nil
+}
+
+func (f *fakeStore) Cards(_ context.Context, lesson string, all bool) ([]db.Card, error) {
+	var out []db.Card
+	for _, c := range f.cards {
+		if !all && c.Learned {
+			continue
+		}
+		if lesson != "" && !strings.Contains(strings.ToLower(c.Lesson), strings.ToLower(lesson)) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (f *fakeStore) CardByID(_ context.Context, id int) (db.Card, error) {
+	for _, c := range f.cards {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return db.Card{}, errors.New("not found")
+}
+
+func (f *fakeStore) Record(_ context.Context, cardID int, correct bool) error {
+	s, ok := f.stats[cardID]
+	if !ok {
+		s = &db.CardStat{CardID: cardID}
+		f.stats[cardID] = s
+	}
+	if correct {
+		s.Correct++
+		s.Streak++
+	} else {
+		s.Wrong++
+		s.Streak = 0
+	}
+	s.History = append(s.History, correct)
+	return nil
+}
+
+func (f *fakeStore) Report(_ context.Context) (db.Summary, []*db.CardStat, []*db.CardStat, []*db.CardStat, []*db.CardStat, error) {
+	return db.Summary{}, nil, nil, nil, nil, nil
+}
 
 func TestAPI(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "words.md")
-	if err := os.WriteFile(file, []byte(notes), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(New(file).Handler())
+	store := newFakeStore([]db.Card{
+		{ID: 1, Lesson: "Lesson 1", English: "wallet", Russian: "кошелёк (мужской)", Transcription: "/ˈwɒlɪt/", Learned: false},
+		{ID: 2, Lesson: "Lesson 1", English: "keys", Russian: "ключи", Learned: true},
+	})
+	srv := httptest.NewServer(New(store).Handler())
 	defer srv.Close()
 
 	post := func(path, body string, out any) {
@@ -50,11 +122,11 @@ func TestAPI(t *testing.T) {
 	}
 
 	var res struct{ Verdict, Answer string }
-	post("/api/check", `{"id":0,"dir":"en-ru","answer":"Кошелек"}`, &res)
+	post("/api/check", `{"id":1,"dir":"en-ru","answer":"Кошелек"}`, &res)
 	if res.Verdict != "correct" || res.Answer != "кошелёк (мужской)" {
 		t.Errorf("check: %+v", res)
 	}
-	post("/api/check", `{"id":0,"dir":"ru-en","answer":"walet"}`, &res)
+	post("/api/check", `{"id":1,"dir":"ru-en","answer":"walet"}`, &res)
 	if res.Verdict != "typo" {
 		t.Errorf("typo: %+v", res)
 	}
