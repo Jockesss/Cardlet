@@ -4,13 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cardlet</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234255ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='5' width='20' height='14' rx='3'/><line x1='2' y1='10' x2='22' y2='10'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="logo" href="#" id="logo"><span class="logo-mark">C</span>Cardlet</a>
-    <span class="muted" id="deck-info"></span>
+    <a class="logo" href="#" id="logo">
+      <span class="logo-mark">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+      </span>
+      Cardlet
+    </a>
+    <span class="deck-pill" id="deck-info"></span>
   </header>
 
   <main>
@@ -29,7 +37,7 @@
         </div>
 
         <div class="field">
-          <label class="label">Сколько слов</label>
+          <label class="label">Количество слов</label>
           <div class="chips" id="count">
             <button data-value="10">10</button>
             <button data-value="20" class="active">20</button>
@@ -47,19 +55,29 @@
         <label class="switch">
           <input type="checkbox" id="include-learned">
           <span class="switch-track"><span class="switch-thumb"></span></span>
-          Включить выученные слова 🟢
+          <span>Включить выученные слова</span>
         </label>
       </div>
 
-      <button class="btn btn-primary btn-lg" id="start">Начать →</button>
-      <button class="btn btn-ghost btn-stats" id="open-stats">📊 Статистика</button>
+      <div class="setup-actions">
+        <button class="btn btn-primary btn-lg" id="start">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Начать
+        </button>
+        <button class="btn btn-ghost btn-lg btn-stats" id="open-stats">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Статистика
+        </button>
+      </div>
       <p class="error" id="setup-error" hidden></p>
     </section>
 
     <!-- ========== Stats ========== -->
     <section id="screen-stats" class="screen" hidden>
       <div class="stats-head">
-        <button class="icon-btn" id="stats-back" title="Назад">←</button>
+        <button class="icon-btn" id="stats-back" title="Назад">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        </button>
         <h1>Статистика</h1>
       </div>
 
@@ -73,19 +91,31 @@
       </div>
 
       <div class="panel" id="panel-improving" hidden>
-        <h2>📈 Стало лучше</h2>
+        <h2 class="h2-trend up">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          Стало лучше
+        </h2>
         <ul class="stat-list" id="list-improving"></ul>
       </div>
       <div class="panel" id="panel-declining" hidden>
-        <h2>📉 Стало хуже</h2>
+        <h2 class="h2-trend down">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>
+          Стало хуже
+        </h2>
         <ul class="stat-list" id="list-declining"></ul>
       </div>
       <div class="panel" id="panel-hard" hidden>
-        <h2>😓 Трудные слова</h2>
+        <h2 class="h2-trend hard">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Трудные слова
+        </h2>
         <ul class="stat-list" id="list-hard"></ul>
       </div>
       <div class="panel" id="panel-easy" hidden>
-        <h2>✅ Уверенно знаешь</h2>
+        <h2 class="h2-trend easy">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          Уверенно знаешь
+        </h2>
         <ul class="stat-list" id="list-easy"></ul>
       </div>
 
@@ -95,7 +125,9 @@
     <!-- ========== Game ========== -->
     <section id="screen-game" class="screen" hidden>
       <div class="game-head">
-        <button class="icon-btn" id="quit" title="Завершить (Esc)">✕</button>
+        <button class="icon-btn" id="quit" title="Завершить (Esc)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
         <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
         <span class="counter" id="counter" title="Отвечено верно">0 / 0</span>
       </div>
@@ -104,11 +136,16 @@
         <div class="card-meta">
           <span class="badge" id="q-dir">RU → EN</span>
           <span class="muted" id="q-section"></span>
-          <span class="badge badge-warn" id="q-retry" hidden>↻ повтор</span>
+          <span class="badge badge-warn" id="q-retry" hidden>
+            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.14"/></svg>
+            повтор
+          </span>
         </div>
         <div class="prompt-row">
           <div class="prompt" id="q-prompt"></div>
-          <button class="icon-btn speak" id="q-speak" title="Произнести" hidden>🔊</button>
+          <button class="icon-btn speak" id="q-speak" title="Произнести" hidden>
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </button>
         </div>
         <div class="transcription" id="q-transcription"></div>
 
@@ -116,7 +153,10 @@
           <input class="answer" id="answer" placeholder="Введи перевод…" spellcheck="false" autocapitalize="off">
           <div class="hint" id="hint" hidden></div>
           <div class="actions" id="actions">
-            <button type="button" class="btn btn-ghost" id="btn-hint">💡 Подсказка</button>
+            <button type="button" class="btn btn-ghost" id="btn-hint">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg>
+              Подсказка
+            </button>
             <button type="button" class="btn btn-ghost" id="btn-skip">Не знаю</button>
             <button type="submit" class="btn btn-primary" id="btn-check">Проверить</button>
           </div>
@@ -126,19 +166,24 @@
           <div class="feedback-title" id="fb-title"></div>
           <div class="feedback-answer">
             <span id="fb-answer"></span>
-            <button class="icon-btn speak" id="fb-speak" title="Произнести">🔊</button>
+            <button class="icon-btn speak" id="fb-speak" title="Произнести">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            </button>
           </div>
           <div class="muted" id="fb-transcription"></div>
           <div class="example" id="fb-example"></div>
           <div class="actions">
             <button class="btn btn-ghost" id="btn-override" hidden>Я был прав</button>
-            <button class="btn btn-primary" id="btn-next">Дальше →</button>
+            <button class="btn btn-primary" id="btn-next">
+              Дальше
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
           </div>
         </div>
       </div>
 
       <p class="kbd-help muted">
-        <kbd>Enter</kbd> проверить / дальше · <kbd>Shift</kbd>+<kbd>Enter</kbd> не знаю · <kbd>?</kbd> подсказка · <kbd>Esc</kbd> завершить
+        <kbd>Enter</kbd> проверить / дальше &nbsp;·&nbsp; <kbd>Shift+Enter</kbd> не знаю &nbsp;·&nbsp; <kbd>?</kbd> подсказка &nbsp;·&nbsp; <kbd>Esc</kbd> завершить
       </p>
     </section>
 
@@ -166,8 +211,14 @@
       </div>
 
       <div class="actions center">
-        <button class="btn btn-ghost btn-lg" id="btn-retry-missed">↻ Повторить ошибки</button>
-        <button class="btn btn-primary btn-lg" id="btn-new">Новая сессия</button>
+        <button class="btn btn-ghost btn-lg" id="btn-retry-missed">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.14"/></svg>
+          Повторить ошибки
+        </button>
+        <button class="btn btn-primary btn-lg" id="btn-new">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Новая сессия
+        </button>
       </div>
     </section>
   </main>

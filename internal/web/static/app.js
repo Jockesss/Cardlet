@@ -80,7 +80,7 @@ async function loadLessons() {
       btn.dataset.value = l.name;
       btn.innerHTML = `<span></span><small></small>`;
       btn.firstChild.textContent = l.name || "Все уроки";
-      btn.lastChild.textContent = `${l.total} слов` + (l.learned ? ` · 🟢 ${l.learned}` : "");
+      btn.lastChild.innerHTML = `${l.total} слов` + (l.learned ? ` · <span class="learned-count">${l.learned} ✓</span>` : "");
       box.appendChild(btn);
     }
     if (!lessons.some((l) => l.name === state.settings.lesson)) state.settings.lesson = "";
@@ -201,9 +201,9 @@ async function submit(answer) {
   const ok = r.verdict !== "wrong";
   const kind = r.verdict === "correct" ? "ok" : r.verdict === "typo" ? "warn" : "bad";
   const titles = {
-    ok: state.usedHint ? "✓ Верно (с подсказкой)" : "✓ Верно!",
-    warn: "≈ Почти! Правильно пишется так:",
-    bad: answer ? "✗ Неверно. Правильный ответ:" : "Правильный ответ:",
+    ok: state.usedHint ? "Верно (с подсказкой)" : "Верно!",
+    warn: "Почти — правильное написание:",
+    bad: answer ? "Неверно — правильный ответ:" : "Правильный ответ:",
   };
 
   $("fb-title").textContent = titles[kind];
@@ -261,7 +261,7 @@ function override() {
     state.missed.delete(q.id);
   }
   $("feedback").className = "feedback ok";
-  $("fb-title").textContent = "✓ Засчитано";
+  $("fb-title").textContent = "Засчитано";
   $("card").className = "card ok pop";
   updateProgress();
   $("btn-next").focus();
@@ -278,7 +278,7 @@ function finish() {
   const total = state.total;
   const pct = total ? Math.round((state.firstTry / total) * 100) : 0;
 
-  $("res-title").textContent = pct === 100 ? "Идеально! 🎉" : pct >= 80 ? "Отлично! 💪" : pct >= 50 ? "Хорошо! 👍" : "Есть над чем поработать 📚";
+  $("res-title").textContent = pct === 100 ? "Идеально!" : pct >= 80 ? "Отлично!" : pct >= 50 ? "Хорошо!" : "Есть над чем поработать";
   $("res-pct").textContent = pct + "%";
   $("res-first").textContent = state.firstTry;
   $("res-missed").textContent = state.missed.size;
