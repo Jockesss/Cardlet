@@ -162,8 +162,68 @@ func (d *DB) Migrate(ctx context.Context) error {
 			history   JSONB NOT NULL DEFAULT '[]',
 			last_seen TIMESTAMPTZ
 		);
+		CREATE TABLE IF NOT EXISTS pinned_cards (
+			card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE
+		);
 	`)
 	return err
+}
+
+// PinCard adds a card to the pinned list (idempotent).
+func (d *DB) PinCard(ctx context.Context, cardID int) error {
+	_, err := d.pool.Exec(ctx,
+		`INSERT INTO pinned_cards (card_id) VALUES ($1) ON CONFLICT DO NOTHING`, cardID)
+	return err
+}
+
+// UnpinCard removes a card from the pinned list.
+func (d *DB) UnpinCard(ctx context.Context, cardID int) error {
+	_, err := d.pool.Exec(ctx, `DELETE FROM pinned_cards WHERE card_id = $1`, cardID)
+	return err
+}
+
+// PinnedCards returns all pinned cards.
+func (d *DB) PinnedCards(ctx context.Context) ([]Card, error) {
+	rows, err := d.pool.Query(ctx, `
+		SELECT c.id, c.lesson_id, COALESCE(l.name,''), c.english, c.russian,
+		       c.transcription, c.pronunciation, c.example, c.learned
+		FROM pinned_cards pc
+		JOIN cards c ON c.id = pc.card_id
+		LEFT JOIN lessons l ON l.id = c.lesson_id
+		ORDER BY pc.card_id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cards []Card
+	for rows.Next() {
+		var c Card
+		if err := rows.Scan(&c.ID, &c.LessonID, &c.Lesson, &c.English, &c.Russian,
+			&c.Transcription, &c.Pronunciation, &c.Example, &c.Learned); err != nil {
+			return nil, err
+		}
+		cards = append(cards, c)
+	}
+	return cards, rows.Err()
+}
+
+// PinnedCount returns number of pinned cards and their IDs.
+func (d *DB) PinnedCount(ctx context.Context) (int, []int, error) {
+	rows, err := d.pool.Query(ctx, `SELECT card_id FROM pinned_cards ORDER BY card_id`)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return 0, nil, err
+		}
+		ids = append(ids, id)
+	}
+	return len(ids), ids, rows.Err()
 }
 
 // Lessons returns per-lesson card counts and the grand total.

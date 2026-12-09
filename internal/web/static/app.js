@@ -2,6 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 
+const pinnedSet = new Set(); // card IDs currently pinned
+
 const state = {
   settings: { mode: "ru-en", count: 20, lesson: "", topic: "", all: false },
   activeTab: "lessons",
@@ -99,6 +101,29 @@ async function loadLessons() {
   }
 }
 
+async function loadPinned() {
+  const box = $("pinned");
+  try {
+    const data = await api("/api/pinned");
+    pinnedSet.clear();
+    (data.ids || []).forEach(id => pinnedSet.add(id));
+    box.innerHTML = "";
+    if (data.count === 0) {
+      const msg = document.createElement("p");
+      msg.className = "muted pinned-empty";
+      msg.textContent = "Добавляй слова в повтор во время тренировки — нажми закладку после ответа";
+      box.appendChild(msg);
+    } else {
+      const tile = makeTile("__pinned__", "Слова на повтор", data.count, 0);
+      tile.classList.add("active");
+      box.appendChild(tile);
+    }
+  } catch (err) {
+    box.innerHTML = "";
+    showSetupError(err.message);
+  }
+}
+
 async function loadTopics() {
   const box = $("topics");
   try {
@@ -125,9 +150,11 @@ function activateTab(tab, load = true) {
     b.classList.toggle("active", b.dataset.tab === tab));
   $("lessons").hidden = tab !== "lessons";
   $("topics").hidden = tab !== "topics";
+  $("pinned").hidden = tab !== "pinned";
   if (load) {
     if (tab === "lessons") loadLessons();
-    else loadTopics();
+    else if (tab === "topics") loadTopics();
+    else loadPinned();
   }
   localStorage.setItem("cardlet.settings", JSON.stringify({ ...state.settings, activeTab: state.activeTab }));
 }
@@ -143,7 +170,12 @@ async function startSession(questions) {
   if (!questions) {
     try {
       const req = { ...state.settings };
-      if (state.activeTab === "topics") {
+      if (state.activeTab === "pinned") {
+        req.pinned = true;
+        req.lesson = "";
+        req.topic = "";
+        req.all = true;
+      } else if (state.activeTab === "topics") {
         req.lesson = "";
       } else {
         req.topic = "";
@@ -264,6 +296,12 @@ async function submit(answer) {
   const fb = $("feedback");
   fb.className = "feedback " + kind;
   fb.hidden = false;
+
+  // Update pin button state
+  const isPinned = pinnedSet.has(q.id);
+  $("btn-pin-text").textContent = isPinned ? "Из повтора" : "В повтор";
+  $("btn-pin-icon").style.fill = isPinned ? "currentColor" : "none";
+  $("btn-pin").dataset.cardId = q.id;
 
   const card = $("card");
   card.classList.remove("enter");
@@ -399,6 +437,7 @@ function speak(text, lang = "en-GB") {
 function goHome() {
   show("setup");
   if (state.activeTab === "topics") loadTopics();
+  else if (state.activeTab === "pinned") loadPinned();
   else loadLessons();
 }
 
@@ -540,6 +579,19 @@ $("fb-speak").addEventListener("click", () => {
   if (state.current.dir === "ru-en") speak(r.english, "en-GB");
   else speak(r.russian, "ru-RU");
 });
+$("btn-pin").addEventListener("click", async () => {
+  const cardId = Number($("btn-pin").dataset.cardId);
+  if (!cardId) return;
+  const willPin = !pinnedSet.has(cardId);
+  try {
+    await api("/api/pin", { id: cardId, pin: willPin });
+    if (willPin) pinnedSet.add(cardId); else pinnedSet.delete(cardId);
+    $("btn-pin-text").textContent = willPin ? "Из повтора" : "В повтор";
+    $("btn-pin-icon").style.fill = willPin ? "currentColor" : "none";
+  } catch (err) {
+    console.error("pin error:", err);
+  }
+});
 $("quit").addEventListener("click", () => (state.pos > 0 ? finish() : goHome()));
 $("btn-new").addEventListener("click", goHome);
 $("btn-retry-missed").addEventListener("click", retryMissed);
@@ -562,6 +614,10 @@ if ("speechSynthesis" in window) {
   speechSynthesis.addEventListener("voiceschanged", () => speechSynthesis.getVoices());
 }
 
+// Pre-load pinned IDs so pin buttons show correct state immediately.
+api("/api/pinned").then(d => (d.ids || []).forEach(id => pinnedSet.add(id))).catch(() => {});
+
 loadSettings();
 if (state.activeTab === "topics") loadTopics();
+else if (state.activeTab === "pinned") loadPinned();
 else loadLessons();

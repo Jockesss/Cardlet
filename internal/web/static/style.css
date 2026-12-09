@@ -152,6 +152,26 @@ h2 {
 }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-pinned { display: flex; align-items: center; gap: 5px; }
+.tab-pinned svg { flex-shrink: 0; }
+
+.btn-pin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  border-color: transparent;
+}
+.btn-pin:hover { color: var(--accent); }
+.btn-pin svg { transition: fill .15s; }
+
+.pinned-empty {
+  text-align: center;
+  padding: 20px 0 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
 
 .label {
   display: block;

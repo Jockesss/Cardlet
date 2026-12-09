@@ -93,6 +93,10 @@ func (f *fakeStore) Record(_ context.Context, cardID int, correct bool) error {
 func (f *fakeStore) Report(_ context.Context) (db.Summary, []*db.CardStat, []*db.CardStat, []*db.CardStat, []*db.CardStat, error) {
 	return db.Summary{}, nil, nil, nil, nil, nil
 }
+func (f *fakeStore) PinCard(_ context.Context, _ int) error              { return nil }
+func (f *fakeStore) UnpinCard(_ context.Context, _ int) error            { return nil }
+func (f *fakeStore) PinnedCards(_ context.Context) ([]db.Card, error)    { return nil, nil }
+func (f *fakeStore) PinnedCount(_ context.Context) (int, []int, error)   { return 0, []int{}, nil }
 
 func TestAPI(t *testing.T) {
 	store := newFakeStore([]db.Card{

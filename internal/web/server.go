@@ -28,6 +28,10 @@ type Store interface {
 	CardByID(ctx context.Context, id int) (db.Card, error)
 	Record(ctx context.Context, cardID int, correct bool) error
 	Report(ctx context.Context) (db.Summary, []*db.CardStat, []*db.CardStat, []*db.CardStat, []*db.CardStat, error)
+	PinCard(ctx context.Context, cardID int) error
+	UnpinCard(ctx context.Context, cardID int) error
+	PinnedCards(ctx context.Context) ([]db.Card, error)
+	PinnedCount(ctx context.Context) (int, []int, error)
 }
 
 // Server holds the active session state.
@@ -49,6 +53,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /", http.FileServerFS(static))
 	mux.HandleFunc("GET /api/lessons", s.lessons)
 	mux.HandleFunc("GET /api/topics", s.topics)
+	mux.HandleFunc("GET /api/pinned", s.pinnedList)
+	mux.HandleFunc("POST /api/pin", s.pinToggle)
 	mux.HandleFunc("POST /api/session", s.session)
 	mux.HandleFunc("POST /api/check", s.check)
 	mux.HandleFunc("GET /api/stats", s.statsReport)
@@ -79,6 +85,7 @@ type sessionRequest struct {
 	Lesson string `json:"lesson"`
 	Topic  string `json:"topic"`
 	All    bool   `json:"all"`
+	Pinned bool   `json:"pinned"`
 }
 
 type question struct {
@@ -98,7 +105,13 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cards, err := s.store.Cards(r.Context(), req.Lesson, req.Topic, req.All)
+	var cards []db.Card
+	var err error
+	if req.Pinned {
+		cards, err = s.store.PinnedCards(r.Context())
+	} else {
+		cards, err = s.store.Cards(r.Context(), req.Lesson, req.Topic, req.All)
+	}
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
 		return
@@ -204,6 +217,40 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 		"pronunciation": c.Pronunciation,
 		"example":       c.Example,
 	})
+}
+
+func (s *Server) pinnedList(w http.ResponseWriter, r *http.Request) {
+	count, ids, err := s.store.PinnedCount(r.Context())
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if ids == nil {
+		ids = []int{}
+	}
+	writeJSON(w, map[string]any{"count": count, "ids": ids})
+}
+
+func (s *Server) pinToggle(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID  int  `json:"id"`
+		Pin bool `json:"pin"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpError(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	var err error
+	if req.Pin {
+		err = s.store.PinCard(r.Context(), req.ID)
+	} else {
+		err = s.store.UnpinCard(r.Context(), req.ID)
+	}
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, map[string]bool{"pinned": req.Pin})
 }
 
 func (s *Server) statsReport(w http.ResponseWriter, r *http.Request) {
