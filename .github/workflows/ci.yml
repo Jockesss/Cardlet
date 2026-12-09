@@ -70,8 +70,11 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     steps:
+      - uses: actions/checkout@v4
+
       - name: Deploy
         run: |
           IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}"
-          kubectl set image deployment/cardlet cardlet=$IMAGE
-          kubectl rollout status deployment/cardlet --timeout=120s
+          docker pull "$IMAGE"
+          IMAGE="$IMAGE" docker compose up -d --no-deps cardlet
+          docker image prune -f
