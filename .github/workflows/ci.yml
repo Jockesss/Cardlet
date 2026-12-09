@@ -36,7 +36,7 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image: ${{ steps.meta.outputs.tags }}
+      image_tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,21 +48,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE }}
-          tags: |
-            type=ref,event=branch
-            type=sha,prefix=sha-,format=short
+      - name: Image tag
+        id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -74,19 +71,17 @@ jobs:
     if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     environment: production
     steps:
-      - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: root
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE }}:sha-$(echo '${{ github.sha }}' | cut -c1-7)"
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
 
-            # Пулим новый образ
-            echo "${{ secrets.GITHUB_TOKEN }}" | \
-              k3s ctr images pull --user "${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}" $IMAGE
+      - name: Deploy
+        env:
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+        run: |
+          mkdir -p ~/.kube
+          echo "$KUBECONFIG_DATA" > ~/.kube/config
+          chmod 600 ~/.kube/config
 
-            # Обновляем деплой
-            kubectl set image deployment/cardlet cardlet=$IMAGE
-            kubectl rollout status deployment/cardlet --timeout=120s
+          IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}"
+          kubectl set image deployment/cardlet cardlet=$IMAGE
+          kubectl rollout status deployment/cardlet --timeout=120s
