@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: cardlet
-          image: cardlet:latest
-          imagePullPolicy: Never   # образ загружается локально на сервер
+          image: ghcr.io/jockesss/cardlet:dev
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
           env:
