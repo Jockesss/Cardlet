@@ -6,6 +6,7 @@ set -e
 WORDS="${1:-$HOME/Desktop/my_library/English}"
 SERVER="root@92.38.167.92"
 PORT=5450  # high port to avoid conflicts with local postgres / Docker
+POSTGRES_IP="10.43.215.144"  # k3s ClusterIP of postgres service
 DB="postgres://cardlet:cardlet123@localhost:$PORT/cardlet?sslmode=disable"
 
 if [ ! -d "$WORDS" ]; then
@@ -18,8 +19,8 @@ cd "$(dirname "$0")"
 go build -o /tmp/cardlet-sync  ./cmd/cardlet/ 2>/dev/null || true
 go build -o /tmp/populate-sync ./cmd/populate/ 2>/dev/null || true
 
-# --- open SSH tunnel ---
-ssh -f -N -L "$PORT:postgres:5432" "$SERVER" 2>/dev/null || true
+# --- open SSH tunnel (use ClusterIP since VPS DNS doesn't resolve k8s names) ---
+ssh -f -N -L "$PORT:$POSTGRES_IP:5432" "$SERVER" 2>/dev/null || true
 # wait for tunnel to be ready
 for i in $(seq 1 10); do
   nc -z localhost $PORT 2>/dev/null && break
