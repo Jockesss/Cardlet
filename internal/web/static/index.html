@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cardlet</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="#" id="logo"><span class="logo-mark">C</span>Cardlet</a>
+    <span class="muted" id="deck-info"></span>
+  </header>
+
+  <main>
+    <!-- ========== Setup ========== -->
+    <section id="screen-setup" class="screen">
+      <h1>Тренировка слов</h1>
+
+      <div class="panel">
+        <div class="field">
+          <label class="label">Направление</label>
+          <div class="segmented" id="mode">
+            <button data-value="ru-en" class="active">RU → EN</button>
+            <button data-value="en-ru">EN → RU</button>
+            <button data-value="mix">Вперемешку</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label">Сколько слов</label>
+          <div class="chips" id="count">
+            <button data-value="10">10</button>
+            <button data-value="20" class="active">20</button>
+            <button data-value="30">30</button>
+            <button data-value="50">50</button>
+            <button data-value="0">Все</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label">Урок</label>
+          <div class="lessons" id="lessons"></div>
+        </div>
+
+        <label class="switch">
+          <input type="checkbox" id="include-learned">
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          Включить выученные слова 🟢
+        </label>
+      </div>
+
+      <button class="btn btn-primary btn-lg" id="start">Начать →</button>
+      <button class="btn btn-ghost btn-stats" id="open-stats">📊 Статистика</button>
+      <p class="error" id="setup-error" hidden></p>
+    </section>
+
+    <!-- ========== Stats ========== -->
+    <section id="screen-stats" class="screen" hidden>
+      <div class="stats-head">
+        <button class="icon-btn" id="stats-back" title="Назад">←</button>
+        <h1>Статистика</h1>
+      </div>
+
+      <div class="panel stats-summary-panel" id="stats-summary">
+        <div class="stats-summary-grid">
+          <div class="stat-box"><b id="st-practiced">0</b><span>слов изучено</span></div>
+          <div class="stat-box"><b id="st-accuracy">—</b><span>точность</span></div>
+          <div class="stat-box ok-text"><b id="st-correct">0</b><span>верных ответов</span></div>
+          <div class="stat-box bad-text"><b id="st-wrong">0</b><span>ошибок</span></div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-improving" hidden>
+        <h2>📈 Стало лучше</h2>
+        <ul class="stat-list" id="list-improving"></ul>
+      </div>
+      <div class="panel" id="panel-declining" hidden>
+        <h2>📉 Стало хуже</h2>
+        <ul class="stat-list" id="list-declining"></ul>
+      </div>
+      <div class="panel" id="panel-hard" hidden>
+        <h2>😓 Трудные слова</h2>
+        <ul class="stat-list" id="list-hard"></ul>
+      </div>
+      <div class="panel" id="panel-easy" hidden>
+        <h2>✅ Уверенно знаешь</h2>
+        <ul class="stat-list" id="list-easy"></ul>
+      </div>
+
+      <p class="muted stats-empty" id="stats-empty" hidden>Ещё нет данных. Пройди несколько карточек!</p>
+    </section>
+
+    <!-- ========== Game ========== -->
+    <section id="screen-game" class="screen" hidden>
+      <div class="game-head">
+        <button class="icon-btn" id="quit" title="Завершить (Esc)">✕</button>
+        <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+        <span class="counter" id="counter" title="Отвечено верно">0 / 0</span>
+      </div>
+
+      <div class="card" id="card">
+        <div class="card-meta">
+          <span class="badge" id="q-dir">RU → EN</span>
+          <span class="muted" id="q-section"></span>
+          <span class="badge badge-warn" id="q-retry" hidden>↻ повтор</span>
+        </div>
+        <div class="prompt-row">
+          <div class="prompt" id="q-prompt"></div>
+          <button class="icon-btn speak" id="q-speak" title="Произнести" hidden>🔊</button>
+        </div>
+        <div class="transcription" id="q-transcription"></div>
+
+        <form id="answer-form" autocomplete="off">
+          <input class="answer" id="answer" placeholder="Введи перевод…" spellcheck="false" autocapitalize="off">
+          <div class="hint" id="hint" hidden></div>
+          <div class="actions" id="actions">
+            <button type="button" class="btn btn-ghost" id="btn-hint">💡 Подсказка</button>
+            <button type="button" class="btn btn-ghost" id="btn-skip">Не знаю</button>
+            <button type="submit" class="btn btn-primary" id="btn-check">Проверить</button>
+          </div>
+        </form>
+
+        <div class="feedback" id="feedback" hidden>
+          <div class="feedback-title" id="fb-title"></div>
+          <div class="feedback-answer">
+            <span id="fb-answer"></span>
+            <button class="icon-btn speak" id="fb-speak" title="Произнести">🔊</button>
+          </div>
+          <div class="muted" id="fb-transcription"></div>
+          <div class="example" id="fb-example"></div>
+          <div class="actions">
+            <button class="btn btn-ghost" id="btn-override" hidden>Я был прав</button>
+            <button class="btn btn-primary" id="btn-next">Дальше →</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="kbd-help muted">
+        <kbd>Enter</kbd> проверить / дальше · <kbd>Shift</kbd>+<kbd>Enter</kbd> не знаю · <kbd>?</kbd> подсказка · <kbd>Esc</kbd> завершить
+      </p>
+    </section>
+
+    <!-- ========== Results ========== -->
+    <section id="screen-results" class="screen" hidden>
+      <h1 id="res-title">Готово!</h1>
+      <div class="panel results">
+        <div class="ring">
+          <svg viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" class="ring-bg"/>
+            <circle cx="60" cy="60" r="52" class="ring-fg" id="ring-fg"/>
+          </svg>
+          <div class="ring-label"><span id="res-pct">0%</span><small>с первой попытки</small></div>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="res-first">0</b><span>верно сразу</span></div>
+          <div class="stat"><b id="res-missed">0</b><span>с ошибкой</span></div>
+          <div class="stat"><b id="res-total">0</b><span>всего слов</span></div>
+        </div>
+      </div>
+
+      <div class="panel" id="missed-panel">
+        <h2>Стоит повторить</h2>
+        <ul class="missed" id="missed-list"></ul>
+      </div>
+
+      <div class="actions center">
+        <button class="btn btn-ghost btn-lg" id="btn-retry-missed">↻ Повторить ошибки</button>
+        <button class="btn btn-primary btn-lg" id="btn-new">Новая сессия</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

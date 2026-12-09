@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cardlet
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cardlet
+  template:
+    metadata:
+      labels:
+        app: cardlet
+    spec:
+      containers:
+        - name: cardlet
+          image: cardlet:latest
+          imagePullPolicy: Never   # образ загружается локально на сервер
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CARDLET_FILE
+              value: /data/words.md
+          volumeMounts:
+            - name: words
+              mountPath: /data
+      volumes:
+        - name: words
+          hostPath:
+            path: /opt/cardlet/data   # папка на сервере с твоими md-файлами
+            type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cardlet
+  namespace: default
+spec:
+  selector:
+    app: cardlet
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cardlet
+  namespace: default
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cardlet
+                port:
+                  number: 80
