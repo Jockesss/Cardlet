@@ -196,7 +196,7 @@ spec:
     - port: 9187
 
 ---
-# ── Grafana datasource (автоматически подключается к VictoriaMetrics) ─────────
+# ── Grafana provisioning ──────────────────────────────────────────────────────
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -212,6 +212,22 @@ data:
         access: proxy
         isDefault: true
         editable: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-cfg
+  namespace: monitoring
+data:
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: default
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
 
 ---
 # ── Grafana ───────────────────────────────────────────────────────────────────
@@ -260,16 +276,27 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/grafana
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboards-cfg
+              mountPath: /etc/grafana/provisioning/dashboards
       volumes:
         - name: data
           hostPath:
             path: /opt/cardlet/grafana
             type: DirectoryOrCreate
+        - name: dashboards
+          hostPath:
+            path: /opt/cardlet/grafana/dashboards
+            type: DirectoryOrCreate
         - name: datasources
           configMap:
             name: grafana-datasources
+        - name: dashboards-cfg
+          configMap:
+            name: grafana-dashboards-cfg
 ---
 apiVersion: v1
 kind: Service
