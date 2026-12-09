@@ -3,14 +3,14 @@
 # Usage: ./sync.sh [path-to-obsidian-folder]
 set -e
 
-WORDS="${1:-$HOME/Desktop/my_library/English}"
+WORDS="${1:-$HOME/Desktop/my_library/English/Words to learn.md}"
 SERVER="root@92.38.167.92"
 PORT=5450  # high port to avoid conflicts with local postgres / Docker
 POSTGRES_IP="10.43.215.144"  # k3s ClusterIP of postgres service
 DB="postgres://cardlet:cardlet123@localhost:$PORT/cardlet?sslmode=disable"
 
-if [ ! -d "$WORDS" ]; then
-  echo "❌ Папка не найдена: $WORDS"
+if [ ! -e "$WORDS" ]; then
+  echo "❌ Не найдено: $WORDS"
   exit 1
 fi
 
