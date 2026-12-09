@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -107,6 +109,13 @@ type LessonInfo struct {
 	Learned int    `json:"learned"`
 }
 
+// TopicInfo is returned by Topics.
+type TopicInfo struct {
+	Name    string `json:"name"`
+	Total   int    `json:"total"`
+	Learned int    `json:"learned"`
+}
+
 // New creates a connection pool and verifies connectivity.
 func New(ctx context.Context, connStr string) (*DB, error) {
 	pool, err := pgxpool.New(ctx, connStr)
@@ -137,10 +146,12 @@ func (d *DB) Migrate(ctx context.Context) error {
 			transcription TEXT NOT NULL DEFAULT '',
 			pronunciation TEXT NOT NULL DEFAULT '',
 			example       TEXT NOT NULL DEFAULT '',
+			topic         TEXT NOT NULL DEFAULT '',
 			learned       BOOLEAN NOT NULL DEFAULT FALSE,
 			created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			UNIQUE(lesson_id, english)
 		);
+		ALTER TABLE cards ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
 		CREATE TABLE IF NOT EXISTS card_stats (
 			card_id   INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
 			correct   INTEGER NOT NULL DEFAULT 0,
@@ -182,18 +193,44 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 	return lessons, total, rows.Err()
 }
 
-// Cards returns cards filtered by lesson substring and learned status.
-func (d *DB) Cards(ctx context.Context, lesson string, all bool) ([]Card, error) {
+// Topics returns per-topic card counts for cards with a non-empty topic.
+func (d *DB) Topics(ctx context.Context) ([]TopicInfo, error) {
+	rows, err := d.pool.Query(ctx, `
+		SELECT topic, COUNT(*), COUNT(*) FILTER (WHERE learned)
+		FROM cards
+		WHERE topic != ''
+		GROUP BY topic
+		ORDER BY MIN(id)
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var topics []TopicInfo
+	for rows.Next() {
+		var t TopicInfo
+		if err := rows.Scan(&t.Name, &t.Total, &t.Learned); err != nil {
+			return nil, err
+		}
+		topics = append(topics, t)
+	}
+	return topics, rows.Err()
+}
+
+// Cards returns cards filtered by lesson or topic and learned status.
+func (d *DB) Cards(ctx context.Context, lesson, topic string, all bool) ([]Card, error) {
 	q := `
 		SELECT c.id, c.lesson_id, COALESCE(l.name,''), c.english, c.russian,
 		       c.transcription, c.pronunciation, c.example, c.learned
 		FROM cards c
 		LEFT JOIN lessons l ON l.id = c.lesson_id
 		WHERE ($1::text = '' OR LOWER(l.name) LIKE '%' || LOWER($1) || '%')
-		  AND ($2 OR c.learned = FALSE)
+		  AND ($2::text = '' OR c.topic = $2)
+		  AND ($3 OR c.learned = FALSE)
 		ORDER BY c.id
 	`
-	rows, err := d.pool.Query(ctx, q, lesson, all)
+	rows, err := d.pool.Query(ctx, q, lesson, topic, all)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +263,62 @@ func (d *DB) CardByID(ctx context.Context, id int) (Card, error) {
 		return c, errors.New("card not found")
 	}
 	return c, err
+}
+
+// stripLeadingEmoji removes leading emoji characters and spaces from s.
+func stripLeadingEmoji(s string) string {
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			break
+		}
+		if unicode.IsSpace(r) || r == '.' {
+			s = s[len(string(r)):]
+			continue
+		}
+		// Skip emoji ranges and other non-letter symbols
+		if r > 0x2000 {
+			s = s[len(string(r)):]
+			continue
+		}
+		break
+	}
+	return strings.TrimSpace(s)
+}
+
+// AssignTopics sets the topic column for all cards using keyword rules.
+// It is idempotent and can be run after every import.
+func (d *DB) AssignTopics(ctx context.Context) error {
+	_, err := d.pool.Exec(ctx, `
+		UPDATE cards SET topic = CASE
+			WHEN lesson_id = (SELECT id FROM lessons WHERE name = 'Числа (Numbers)') THEN 'Числа'
+			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '11. Telling the time') THEN 'Время'
+			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('15. Negatives with to be','16. More negatives')) THEN 'Грамматика'
+			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('13. Describing your day','14. Describing your week')) THEN 'Распорядок'
+			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '10. Talking about your job')
+			     AND (english ILIKE '%doctor%' OR english ILIKE '%nurse%' OR english ILIKE '%teacher%'
+			          OR english ILIKE '%lawyer%' OR english ILIKE '%engineer%' OR english ILIKE '%manager%'
+			          OR english ILIKE '%developer%' OR english ILIKE '%designer%' OR english ILIKE '%accountant%'
+			          OR english ILIKE '%journalist%' OR english ILIKE '%chef%' OR english ILIKE '%driver%'
+			          OR english ILIKE '%builder%' OR english ILIKE '%programmer%' OR english ILIKE '%tester%'
+			          OR english ILIKE '%receptionist%' OR english ILIKE '%hairdresser%' OR english ILIKE '%plumber%'
+			          OR english ILIKE '%carpenter%' OR english ILIKE '%waiter%' OR english ILIKE '%police%'
+			          OR english ILIKE '%assistant%' OR english ILIKE '%cook%' OR english ILIKE '%sales%')
+			THEN 'Профессии'
+			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '10. Talking about your job') THEN 'Работа'
+			WHEN (english ILIKE '%jacket%' OR english ILIKE '%coat%' OR english ILIKE '%hoodie%'
+			      OR english ILIKE '%shirt%' OR english ILIKE '%jeans%' OR english ILIKE '%trousers%'
+			      OR english ILIKE '%pants%' OR english ILIKE '%shoes%' OR english ILIKE '%boots%'
+			      OR english ILIKE '%socks%' OR english ILIKE '%hat%' OR english ILIKE '%gloves%'
+			      OR english ILIKE '%scarf%' OR english ILIKE '%belt%' OR english ILIKE '%ring%'
+			      OR english ILIKE '%earring%' OR english ILIKE '%necklace%' OR english ILIKE '%trainers%'
+			      OR english ILIKE '%sneakers%')
+			THEN 'Одежда'
+			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('5. Things you have','8. Talking about your things'))
+			THEN 'Личные вещи'
+			ELSE ''
+		END
+	`)
+	return err
 }
 
 // Record saves one practice attempt for a card.
@@ -348,7 +441,7 @@ func (d *DB) BulkImport(ctx context.Context, cards []deck.Card) (int, error) {
 	imported := 0
 
 	for _, c := range cards {
-		lesson := c.Lesson
+		lesson := stripLeadingEmoji(c.Lesson)
 		if lesson == "" {
 			lesson = "Без урока"
 		}

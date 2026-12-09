@@ -68,6 +68,9 @@ func main() {
 			fail("import: %v", err)
 		}
 		fmt.Printf("imported %d new cards (skipped %d duplicates)\n", n, len(cards)-n)
+		if err := database.AssignTopics(ctx); err != nil {
+			fail("assign topics: %v", err)
+		}
 		return
 	}
 

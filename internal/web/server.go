@@ -23,7 +23,8 @@ var staticFS embed.FS
 // Store is the data backend used by the server.
 type Store interface {
 	Lessons(ctx context.Context) ([]db.LessonInfo, int, error)
-	Cards(ctx context.Context, lesson string, all bool) ([]db.Card, error)
+	Topics(ctx context.Context) ([]db.TopicInfo, error)
+	Cards(ctx context.Context, lesson, topic string, all bool) ([]db.Card, error)
 	CardByID(ctx context.Context, id int) (db.Card, error)
 	Record(ctx context.Context, cardID int, correct bool) error
 	Report(ctx context.Context) (db.Summary, []*db.CardStat, []*db.CardStat, []*db.CardStat, []*db.CardStat, error)
@@ -47,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	static, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /", http.FileServerFS(static))
 	mux.HandleFunc("GET /api/lessons", s.lessons)
+	mux.HandleFunc("GET /api/topics", s.topics)
 	mux.HandleFunc("POST /api/session", s.session)
 	mux.HandleFunc("POST /api/check", s.check)
 	mux.HandleFunc("GET /api/stats", s.statsReport)
@@ -62,10 +64,20 @@ func (s *Server) lessons(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"total": total, "lessons": lessons})
 }
 
+func (s *Server) topics(w http.ResponseWriter, r *http.Request) {
+	topics, err := s.store.Topics(r.Context())
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
+		return
+	}
+	writeJSON(w, map[string]any{"topics": topics})
+}
+
 type sessionRequest struct {
 	Mode   string `json:"mode"` // ru-en, en-ru, mix
 	Count  int    `json:"count"`
 	Lesson string `json:"lesson"`
+	Topic  string `json:"topic"`
 	All    bool   `json:"all"`
 }
 
@@ -86,7 +98,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cards, err := s.store.Cards(r.Context(), req.Lesson, req.All)
+	cards, err := s.store.Cards(r.Context(), req.Lesson, req.Topic, req.All)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
 		return

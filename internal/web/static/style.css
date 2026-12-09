@@ -130,6 +130,29 @@ h2 {
 .field { margin-bottom: 24px; }
 .field:last-of-type { margin-bottom: 0; }
 
+.tab-bar {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 0;
+}
+.tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13px/1 "Inter", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  padding: 8px 14px 10px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  transition: color .15s, border-color .15s;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
 .label {
   display: block;
   font-size: 11px;

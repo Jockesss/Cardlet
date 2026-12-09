@@ -46,7 +46,11 @@ func (f *fakeStore) Lessons(_ context.Context) ([]db.LessonInfo, int, error) {
 	return out, total, nil
 }
 
-func (f *fakeStore) Cards(_ context.Context, lesson string, all bool) ([]db.Card, error) {
+func (f *fakeStore) Topics(_ context.Context) ([]db.TopicInfo, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) Cards(_ context.Context, lesson, topic string, all bool) ([]db.Card, error) {
 	var out []db.Card
 	for _, c := range f.cards {
 		if !all && c.Learned {

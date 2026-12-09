@@ -48,8 +48,12 @@
         </div>
 
         <div class="field">
-          <label class="label">Урок</label>
+          <div class="tab-bar" id="tab-bar">
+            <button class="tab active" data-tab="lessons">Уроки</button>
+            <button class="tab" data-tab="topics">Темы</button>
+          </div>
           <div class="lessons" id="lessons"></div>
+          <div class="lessons" id="topics" hidden></div>
         </div>
 
         <label class="switch">

@@ -3,7 +3,8 @@
 const $ = (id) => document.getElementById(id);
 
 const state = {
-  settings: { mode: "ru-en", count: 20, lesson: "", all: false },
+  settings: { mode: "ru-en", count: 20, lesson: "", topic: "", all: false },
+  activeTab: "lessons",
   queue: [],      // questions still to ask (wrong ones are re-added at the end)
   pos: 0,
   total: 0,       // unique cards in this session
@@ -50,7 +51,7 @@ function bindChoice(containerId, key, parse = (v) => v) {
 }
 
 function restoreChoice(containerId, value) {
-  $(containerId).querySelectorAll("button").forEach((b) =>
+  $(containerId).querySelectorAll("button[data-value]").forEach((b) =>
     b.classList.toggle("active", b.dataset.value === String(value)));
 }
 
@@ -60,11 +61,24 @@ function saveSettings() {
 
 function loadSettings() {
   try {
-    Object.assign(state.settings, JSON.parse(localStorage.getItem("cardlet.settings")) || {});
+    const saved = JSON.parse(localStorage.getItem("cardlet.settings")) || {};
+    Object.assign(state.settings, saved);
+    if (saved.activeTab) state.activeTab = saved.activeTab;
   } catch { /* ignore */ }
   restoreChoice("mode", state.settings.mode);
   restoreChoice("count", state.settings.count);
   $("include-learned").checked = state.settings.all;
+  activateTab(state.activeTab, false);
+}
+
+function makeTile(name, displayName, total, learned) {
+  const btn = document.createElement("button");
+  btn.className = "lesson";
+  btn.dataset.value = name;
+  btn.innerHTML = `<span></span><small></small>`;
+  btn.firstChild.textContent = displayName;
+  btn.lastChild.textContent = `${total} слов` + (learned ? ` · ${learned} изучено` : "");
+  return btn;
 }
 
 async function loadLessons() {
@@ -75,13 +89,7 @@ async function loadLessons() {
     const lessons = [{ name: "", total: data.total, learned: data.lessons.reduce((a, l) => a + l.learned, 0) }, ...data.lessons];
     box.innerHTML = "";
     for (const l of lessons) {
-      const btn = document.createElement("button");
-      btn.className = "lesson";
-      btn.dataset.value = l.name;
-      btn.innerHTML = `<span></span><small></small>`;
-      btn.firstChild.textContent = l.name || "Все уроки";
-      btn.lastChild.innerHTML = `${l.total} слов` + (l.learned ? ` · <span class="learned-count">${l.learned} ✓</span>` : "");
-      box.appendChild(btn);
+      box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned));
     }
     if (!lessons.some((l) => l.name === state.settings.lesson)) state.settings.lesson = "";
     restoreChoice("lessons", state.settings.lesson);
@@ -89,6 +97,39 @@ async function loadLessons() {
     box.innerHTML = "";
     showSetupError(err.message);
   }
+}
+
+async function loadTopics() {
+  const box = $("topics");
+  try {
+    const data = await api("/api/topics");
+    const topics = data.topics || [];
+    const totalWords = topics.reduce((a, t) => a + t.total, 0);
+    const totalLearned = topics.reduce((a, t) => a + t.learned, 0);
+    const all = [{ name: "", total: totalWords, learned: totalLearned }, ...topics];
+    box.innerHTML = "";
+    for (const t of all) {
+      box.appendChild(makeTile(t.name, t.name || "Все темы", t.total, t.learned));
+    }
+    if (!topics.some((t) => t.name === state.settings.topic)) state.settings.topic = "";
+    restoreChoice("topics", state.settings.topic);
+  } catch (err) {
+    box.innerHTML = "";
+    showSetupError(err.message);
+  }
+}
+
+function activateTab(tab, load = true) {
+  state.activeTab = tab;
+  $("tab-bar").querySelectorAll(".tab").forEach((b) =>
+    b.classList.toggle("active", b.dataset.tab === tab));
+  $("lessons").hidden = tab !== "lessons";
+  $("topics").hidden = tab !== "topics";
+  if (load) {
+    if (tab === "lessons") loadLessons();
+    else loadTopics();
+  }
+  localStorage.setItem("cardlet.settings", JSON.stringify({ ...state.settings, activeTab: state.activeTab }));
 }
 
 function showSetupError(msg) {
@@ -101,7 +142,13 @@ async function startSession(questions) {
   showSetupError("");
   if (!questions) {
     try {
-      const data = await api("/api/session", state.settings);
+      const req = { ...state.settings };
+      if (state.activeTab === "topics") {
+        req.lesson = "";
+      } else {
+        req.topic = "";
+      }
+      const data = await api("/api/session", req);
       questions = data.questions;
     } catch (err) {
       showSetupError(err.message);
@@ -351,7 +398,8 @@ function speak(text, lang = "en-GB") {
 
 function goHome() {
   show("setup");
-  loadLessons();
+  if (state.activeTab === "topics") loadTopics();
+  else loadLessons();
 }
 
 // ---------- Stats ----------
@@ -413,6 +461,11 @@ function renderStatList(listId, panelId, items) {
 bindChoice("mode", "mode");
 bindChoice("count", "count", Number);
 bindChoice("lessons", "lesson");
+bindChoice("topics", "topic");
+$("tab-bar").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab");
+  if (btn) activateTab(btn.dataset.tab);
+});
 $("include-learned").addEventListener("change", (e) => { state.settings.all = e.target.checked; saveSettings(); });
 $("start").addEventListener("click", () => startSession());
 
@@ -462,4 +515,5 @@ if ("speechSynthesis" in window) {
 }
 
 loadSettings();
-loadLessons();
+if (state.activeTab === "topics") loadTopics();
+else loadLessons();
