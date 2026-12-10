@@ -228,22 +228,13 @@ function loadSettings() {
   activateTab(state.activeTab, false);
 }
 
-function makeTile(name, displayName, total, learned, lessonId) {
+function makeTile(name, displayName, total, learned) {
   const btn = document.createElement("button");
   btn.className = "lesson";
   btn.dataset.value = name;
   btn.innerHTML = `<span></span><small></small>`;
   btn.firstChild.textContent = displayName;
   btn.lastChild.textContent = `${total} слов` + (learned ? ` · ${learned} изучено` : "");
-  if (lessonId) {
-    const tb = document.createElement("button");
-    tb.className = "theory-btn";
-    tb.title = "Теория";
-    tb.type = "button";
-    tb.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`;
-    tb.addEventListener("click", (e) => { e.stopPropagation(); openNotes(lessonId, displayName); });
-    btn.appendChild(tb);
-  }
   return btn;
 }
 
@@ -255,7 +246,7 @@ async function loadLessons() {
     const lessons = [{ name: "", total: data.total, learned: data.lessons.reduce((a, l) => a + l.learned, 0) }, ...data.lessons];
     box.innerHTML = "";
     for (const l of lessons) {
-      box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned, l.hasNotes ? l.id : null));
+      box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned));
     }
     if (!lessons.some((l) => l.name === state.settings.lesson)) state.settings.lesson = "";
     restoreChoice("lessons", state.settings.lesson);
@@ -308,6 +299,29 @@ async function loadTopics() {
   }
 }
 
+async function loadTheory() {
+  const box = $("theory");
+  box.innerHTML = "";
+  try {
+    const data = await api("/api/lessons");
+    const withNotes = data.lessons.filter((l) => l.hasNotes);
+    if (withNotes.length === 0) {
+      box.innerHTML = `<p class="pinned-empty" style="color:var(--muted)">Теория ещё не добавлена</p>`;
+      return;
+    }
+    for (const l of withNotes) {
+      const card = document.createElement("div");
+      card.className = "theory-card";
+      card.innerHTML = `<div class="theory-card-title"></div>`;
+      card.firstChild.textContent = l.name;
+      card.addEventListener("click", () => openNotes(l.id, l.name));
+      box.appendChild(card);
+    }
+  } catch (err) {
+    box.innerHTML = `<p class="pinned-empty" style="color:var(--muted)">${err.message}</p>`;
+  }
+}
+
 function activateTab(tab, load = true) {
   state.activeTab = tab;
   $("tab-bar").querySelectorAll(".tab").forEach((b) =>
@@ -315,9 +329,13 @@ function activateTab(tab, load = true) {
   $("lessons").hidden = tab !== "lessons";
   $("topics").hidden = tab !== "topics";
   $("pinned").hidden = tab !== "pinned";
+  $("theory").hidden = tab !== "theory";
+  // Hide start button on theory tab (reading mode, not quiz)
+  $("start").hidden = tab === "theory";
   if (load) {
     if (tab === "lessons") loadLessons();
     else if (tab === "topics") loadTopics();
+    else if (tab === "theory") loadTheory();
     else loadPinned();
   }
   localStorage.setItem("cardlet.settings", JSON.stringify({ ...state.settings, activeTab: state.activeTab }));
@@ -602,6 +620,7 @@ function goHome() {
   show("setup");
   if (state.activeTab === "topics") loadTopics();
   else if (state.activeTab === "pinned") loadPinned();
+  else if (state.activeTab === "theory") loadTheory();
   else loadLessons();
 }
 
