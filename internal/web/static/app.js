@@ -4,6 +4,161 @@ const $ = (id) => document.getElementById(id);
 
 const pinnedSet = new Set(); // card IDs currently pinned
 
+// ---------- Markdown renderer ----------
+
+function escHtml(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+function mdInline(s) {
+  s = escHtml(s);
+  s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "<em>$1</em>");
+  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+  s = s.replace(/~~(.+?)~~/g, "<del>$1</del>");
+  s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, ref, alias) => alias || ref);
+  return s;
+}
+
+function renderMarkdown(src) {
+  // Strip YAML frontmatter
+  src = src.replace(/^---\n[\s\S]*?\n---\n/, "");
+  const lines = src.split("\n");
+  let out = "";
+  let i = 0;
+
+  const peek = () => i < lines.length ? lines[i] : null;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // empty line
+    if (!line.trim()) { i++; continue; }
+
+    // fenced code block
+    if (line.startsWith("```")) {
+      let code = "";
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) { code += lines[i] + "\n"; i++; }
+      i++;
+      out += `<pre><code>${escHtml(code.trimEnd())}</code></pre>`;
+      continue;
+    }
+
+    // heading
+    const hm = line.match(/^(#{1,6})\s+(.*)/);
+    if (hm) {
+      const lv = hm[1].length;
+      out += `<h${lv}>${mdInline(hm[2])}</h${lv}>`;
+      i++;
+      continue;
+    }
+
+    // HR (but not YAML fence)
+    if (line.match(/^-{3,}$/) || line.match(/^\*{3,}$/)) {
+      out += "<hr>"; i++;
+      continue;
+    }
+
+    // blockquote / callout
+    if (line.startsWith(">")) {
+      const qlines = [];
+      while (i < lines.length && (lines[i].startsWith(">") || lines[i] === "")) {
+        if (lines[i].startsWith(">")) qlines.push(lines[i].replace(/^>\s?/, ""));
+        else if (qlines.length && qlines[qlines.length - 1] !== "") qlines.push("");
+        i++;
+      }
+      const cm = qlines[0]?.match(/^\[!(\w+)\][-+]?\s*(.*)/);
+      if (cm) {
+        const type = cm[1].toLowerCase();
+        const title = cm[2].trim();
+        const body = qlines.slice(1).join("\n");
+        out += `<div class="callout callout-${type}">${title ? `<div class="callout-title">${mdInline(title)}</div>` : ""}<div class="callout-body">${renderMarkdown(body)}</div></div>`;
+      } else {
+        out += `<blockquote>${renderMarkdown(qlines.join("\n"))}</blockquote>`;
+      }
+      continue;
+    }
+
+    // table (line starts with | and next non-empty line is separator)
+    if (line.startsWith("|")) {
+      const header = line.split("|").slice(1, -1).map(c => `<th>${mdInline(c.trim())}</th>`).join("");
+      i++;
+      if (i < lines.length && lines[i].match(/^\|[\s\-|:]+\|/)) i++; // skip separator
+      let tbody = "";
+      while (i < lines.length && lines[i].startsWith("|")) {
+        const cells = lines[i].split("|").slice(1, -1).map(c => `<td>${mdInline(c.trim())}</td>`).join("");
+        tbody += `<tr>${cells}</tr>`;
+        i++;
+      }
+      out += `<div class="table-wrap"><table><thead><tr>${header}</tr></thead><tbody>${tbody}</tbody></table></div>`;
+      continue;
+    }
+
+    // unordered list
+    if (line.match(/^[-*+]\s/)) {
+      let items = "";
+      while (i < lines.length && lines[i].match(/^[-*+]\s/)) {
+        items += `<li>${mdInline(lines[i].replace(/^[-*+]\s/, ""))}</li>`;
+        i++;
+      }
+      out += `<ul>${items}</ul>`;
+      continue;
+    }
+
+    // ordered list
+    if (line.match(/^\d+\.\s/)) {
+      let items = "";
+      while (i < lines.length && lines[i].match(/^\d+\.\s/)) {
+        items += `<li>${mdInline(lines[i].replace(/^\d+\.\s+/, ""))}</li>`;
+        i++;
+      }
+      out += `<ol>${items}</ol>`;
+      continue;
+    }
+
+    // paragraph
+    let para = "";
+    while (i < lines.length && lines[i].trim() &&
+           !lines[i].match(/^#{1,6}\s/) && !lines[i].startsWith(">") &&
+           !lines[i].startsWith("|") && !lines[i].match(/^[-*+]\s/) &&
+           !lines[i].match(/^\d+\.\s/) && !lines[i].startsWith("```") &&
+           !lines[i].match(/^-{3,}$/) && !lines[i].match(/^\*{3,}$/)) {
+      para += (para ? " " : "") + lines[i].trim();
+      i++;
+    }
+    if (para) out += `<p>${mdInline(para)}</p>`;
+  }
+
+  return out;
+}
+
+// ---------- Notes panel ----------
+
+async function openNotes(id, title) {
+  $("notes-title").textContent = title;
+  $("notes-body").innerHTML = `<div class="notes-loading">Загрузка…</div>`;
+  $("notes-overlay").hidden = false;
+  $("notes-panel").hidden = false;
+  document.body.classList.add("notes-open");
+  try {
+    const data = await api(`/api/notes?id=${id}`);
+    if (!data.notes) {
+      $("notes-body").innerHTML = `<p class="notes-empty">Теория для этого урока ещё не добавлена.</p>`;
+    } else {
+      $("notes-body").innerHTML = renderMarkdown(data.notes);
+    }
+  } catch (err) {
+    $("notes-body").innerHTML = `<p class="notes-empty">Ошибка загрузки: ${escHtml(err.message)}</p>`;
+  }
+}
+
+function closeNotes() {
+  $("notes-panel").hidden = true;
+  $("notes-overlay").hidden = true;
+  document.body.classList.remove("notes-open");
+}
+
 const state = {
   settings: { mode: "ru-en", count: 20, lesson: "", topic: "", all: false },
   activeTab: "lessons",
@@ -73,13 +228,22 @@ function loadSettings() {
   activateTab(state.activeTab, false);
 }
 
-function makeTile(name, displayName, total, learned) {
+function makeTile(name, displayName, total, learned, lessonId) {
   const btn = document.createElement("button");
   btn.className = "lesson";
   btn.dataset.value = name;
   btn.innerHTML = `<span></span><small></small>`;
   btn.firstChild.textContent = displayName;
   btn.lastChild.textContent = `${total} слов` + (learned ? ` · ${learned} изучено` : "");
+  if (lessonId) {
+    const tb = document.createElement("button");
+    tb.className = "theory-btn";
+    tb.title = "Теория";
+    tb.type = "button";
+    tb.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`;
+    tb.addEventListener("click", (e) => { e.stopPropagation(); openNotes(lessonId, displayName); });
+    btn.appendChild(tb);
+  }
   return btn;
 }
 
@@ -91,7 +255,7 @@ async function loadLessons() {
     const lessons = [{ name: "", total: data.total, learned: data.lessons.reduce((a, l) => a + l.learned, 0) }, ...data.lessons];
     box.innerHTML = "";
     for (const l of lessons) {
-      box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned));
+      box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned, l.hasNotes ? l.id : null));
     }
     if (!lessons.some((l) => l.name === state.settings.lesson)) state.settings.lesson = "";
     restoreChoice("lessons", state.settings.lesson);
@@ -579,6 +743,10 @@ $("fb-speak").addEventListener("click", () => {
   if (state.current.dir === "ru-en") speak(r.english, "en-GB");
   else speak(r.russian, "ru-RU");
 });
+$("notes-close").addEventListener("click", closeNotes);
+$("notes-overlay").addEventListener("click", closeNotes);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeNotes(); });
+
 $("btn-pin").addEventListener("click", async () => {
   const cardId = Number($("btn-pin").dataset.cardId);
   if (!cardId) return;

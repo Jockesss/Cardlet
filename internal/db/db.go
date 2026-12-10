@@ -106,9 +106,11 @@ type Summary struct {
 
 // LessonInfo is returned by Lessons.
 type LessonInfo struct {
-	Name    string `json:"name"`
-	Total   int    `json:"total"`
-	Learned int    `json:"learned"`
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Total    int    `json:"total"`
+	Learned  int    `json:"learned"`
+	HasNotes bool   `json:"hasNotes"`
 }
 
 // TopicInfo is returned by Topics.
@@ -165,7 +167,25 @@ func (d *DB) Migrate(ctx context.Context) error {
 		CREATE TABLE IF NOT EXISTS pinned_cards (
 			card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE
 		);
+		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
 	`)
+	return err
+}
+
+// LessonNote returns the markdown notes for the given lesson ID.
+func (d *DB) LessonNote(ctx context.Context, id int) (string, error) {
+	var notes string
+	err := d.pool.QueryRow(ctx, `SELECT notes FROM lessons WHERE id = $1`, id).Scan(&notes)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return notes, err
+}
+
+// SaveLessonNote upserts markdown notes for a lesson (matched by name).
+func (d *DB) SaveLessonNote(ctx context.Context, name, notes string) error {
+	_, err := d.pool.Exec(ctx,
+		`UPDATE lessons SET notes = $1 WHERE name = $2`, notes, name)
 	return err
 }
 
@@ -229,12 +249,14 @@ func (d *DB) PinnedCount(ctx context.Context) (int, []int, error) {
 // Lessons returns per-lesson card counts and the grand total.
 func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 	rows, err := d.pool.Query(ctx, `
-		SELECT l.name,
+		SELECT l.id,
+		       l.name,
 		       COUNT(c.id),
-		       COUNT(c.id) FILTER (WHERE c.learned)
+		       COUNT(c.id) FILTER (WHERE c.learned),
+		       l.notes != ''
 		FROM lessons l
 		JOIN cards c ON c.lesson_id = l.id
-		GROUP BY l.id, l.name
+		GROUP BY l.id, l.name, l.notes
 		ORDER BY l.id
 	`)
 	if err != nil {
@@ -246,7 +268,7 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 	total := 0
 	for rows.Next() {
 		var li LessonInfo
-		if err := rows.Scan(&li.Name, &li.Total, &li.Learned); err != nil {
+		if err := rows.Scan(&li.ID, &li.Name, &li.Total, &li.Learned, &li.HasNotes); err != nil {
 			return nil, 0, err
 		}
 		lessons = append(lessons, li)

@@ -97,6 +97,7 @@ func (f *fakeStore) PinCard(_ context.Context, _ int) error              { retur
 func (f *fakeStore) UnpinCard(_ context.Context, _ int) error            { return nil }
 func (f *fakeStore) PinnedCards(_ context.Context) ([]db.Card, error)    { return nil, nil }
 func (f *fakeStore) PinnedCount(_ context.Context) (int, []int, error)   { return 0, []int{}, nil }
+func (f *fakeStore) LessonNote(_ context.Context, _ int) (string, error) { return "", nil }
 
 func TestAPI(t *testing.T) {
 	store := newFakeStore([]db.Card{

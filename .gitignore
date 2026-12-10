@@ -1,4 +1,5 @@
 .idea/
 *.cardlet-stats.json
 /cardlet
+/import_notes
 .env
