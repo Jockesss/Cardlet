@@ -794,16 +794,16 @@ kbd {
 
 .home-logo-mark {
   display: inline-block;
-  margin-bottom: 24px;
-  filter: drop-shadow(0 8px 24px rgba(59,91,219,.4));
+  margin-bottom: 20px;
+  filter: drop-shadow(0 6px 20px rgba(116,143,252,.45));
 }
 
 .home-title {
-  font-family: "Syne", "Inter", sans-serif;
-  font-size: 48px;
-  font-weight: 800;
-  letter-spacing: -.03em;
-  margin: 0 0 8px;
+  font-family: "Space Mono", monospace;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  margin: 0 0 10px;
   line-height: 1;
 }
 
@@ -812,10 +812,12 @@ kbd {
 }
 
 .home-sub {
-  font-size: 15px;
+  font-size: 13px;
   color: var(--muted);
   margin: 0;
-  letter-spacing: .01em;
+  font-family: "Space Mono", monospace;
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
 
 .home-nav {
