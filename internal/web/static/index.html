@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b5bdb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='5' width='20' height='14' rx='3'/><line x1='2' y1='10' x2='22' y2='10'/></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Syne:wght@800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,7 +17,21 @@
     <!-- ========== Home ========== -->
     <section id="screen-home" class="screen screen-home">
       <div class="home-brand">
-        <h1 class="home-title">VoidBIT</h1>
+        <div class="home-logo-mark">
+          <svg viewBox="0 0 56 56" width="56" height="56" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="56" height="56" rx="16" fill="url(#vb-bg)"/>
+            <path d="M15 16 L28 37" stroke="white" stroke-width="4" stroke-linecap="round"/>
+            <path d="M41 16 L28 37" stroke="white" stroke-width="4" stroke-linecap="round"/>
+            <rect x="24.5" y="41" width="7" height="7" rx="2" fill="#748ffc"/>
+            <defs>
+              <linearGradient id="vb-bg" x1="0" y1="0" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#2a2f52"/>
+                <stop offset="100%" stop-color="#141620"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <h1 class="home-title">Void<span class="home-title-bit">BIT</span></h1>
         <p class="home-sub">Личная библиотека знаний</p>
       </div>
 

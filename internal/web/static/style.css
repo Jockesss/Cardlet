@@ -792,18 +792,30 @@ kbd {
   margin-bottom: 56px;
 }
 
+.home-logo-mark {
+  display: inline-block;
+  margin-bottom: 24px;
+  filter: drop-shadow(0 8px 24px rgba(59,91,219,.4));
+}
+
 .home-title {
-  font-size: 42px;
+  font-family: "Syne", "Inter", sans-serif;
+  font-size: 48px;
   font-weight: 800;
-  letter-spacing: -.04em;
+  letter-spacing: -.03em;
   margin: 0 0 8px;
   line-height: 1;
 }
 
+.home-title-bit {
+  color: var(--accent);
+}
+
 .home-sub {
-  font-size: 16px;
+  font-size: 15px;
   color: var(--muted);
   margin: 0;
+  letter-spacing: .01em;
 }
 
 .home-nav {
