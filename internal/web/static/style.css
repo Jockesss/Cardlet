@@ -792,18 +792,6 @@ kbd {
   margin-bottom: 56px;
 }
 
-.home-logo-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
-  background: var(--accent);
-  color: #fff;
-  margin-bottom: 20px;
-  box-shadow: 0 8px 24px rgba(59,91,219,.35);
-}
-
 .home-title {
   font-size: 42px;
   font-weight: 800;
@@ -871,16 +859,6 @@ kbd {
   box-shadow: 0 8px 32px rgba(47,158,68,.35);
 }
 .nav-card-theory:hover { box-shadow: 0 12px 40px rgba(47,158,68,.45); border-color: rgba(255,255,255,.2); }
-
-.nav-card-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: rgba(255,255,255,.2);
-  flex-shrink: 0;
-}
 
 .nav-card-text { flex: 1; }
 
