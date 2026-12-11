@@ -88,7 +88,16 @@
         </button>
         <h2 class="section-title">Теория</h2>
       </header>
-      <div class="theory-list" id="theory-lessons"></div>
+      <div class="tab-bar" id="theory-tab-bar">
+        <button class="tab active" data-tab="notes">Конспекты</button>
+        <button class="tab" data-tab="exercises">Упражнения</button>
+      </div>
+      <div id="theory-notes-panel">
+        <div class="theory-list" id="theory-lessons"></div>
+      </div>
+      <div id="theory-exercises-panel" hidden>
+        <div class="theory-list" id="theory-exercises"></div>
+      </div>
     </section>
 
     <!-- ========== Cards setup ========== -->

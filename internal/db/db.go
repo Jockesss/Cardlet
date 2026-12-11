@@ -110,7 +110,8 @@ type LessonInfo struct {
 	Name     string `json:"name"`
 	Total    int    `json:"total"`
 	Learned  int    `json:"learned"`
-	HasNotes bool   `json:"hasNotes"`
+	HasNotes      bool   `json:"hasNotes"`
+	HasExercises  bool   `json:"hasExercises"`
 }
 
 // TopicInfo is returned by Topics.
@@ -167,7 +168,8 @@ func (d *DB) Migrate(ctx context.Context) error {
 		CREATE TABLE IF NOT EXISTS pinned_cards (
 			card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE
 		);
-		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
+		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS notes      TEXT NOT NULL DEFAULT '';
+		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS exercises  TEXT NOT NULL DEFAULT '';
 	`)
 	return err
 }
@@ -186,6 +188,23 @@ func (d *DB) LessonNote(ctx context.Context, id int) (string, error) {
 func (d *DB) SaveLessonNote(ctx context.Context, name, notes string) error {
 	_, err := d.pool.Exec(ctx,
 		`UPDATE lessons SET notes = $1 WHERE name = $2`, notes, name)
+	return err
+}
+
+// LessonExercise returns the markdown exercises for the given lesson ID.
+func (d *DB) LessonExercise(ctx context.Context, id int) (string, error) {
+	var ex string
+	err := d.pool.QueryRow(ctx, `SELECT exercises FROM lessons WHERE id = $1`, id).Scan(&ex)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return ex, err
+}
+
+// SaveLessonExercise upserts markdown exercises for a lesson (matched by name).
+func (d *DB) SaveLessonExercise(ctx context.Context, name, exercises string) error {
+	_, err := d.pool.Exec(ctx,
+		`UPDATE lessons SET exercises = $1 WHERE name = $2`, exercises, name)
 	return err
 }
 
@@ -253,10 +272,11 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 		       l.name,
 		       COUNT(c.id),
 		       COUNT(c.id) FILTER (WHERE c.learned),
-		       l.notes != ''
+		       l.notes != '',
+		       l.exercises != ''
 		FROM lessons l
 		JOIN cards c ON c.lesson_id = l.id
-		GROUP BY l.id, l.name, l.notes
+		GROUP BY l.id, l.name, l.notes, l.exercises
 		ORDER BY l.id
 	`)
 	if err != nil {
@@ -268,7 +288,7 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 	total := 0
 	for rows.Next() {
 		var li LessonInfo
-		if err := rows.Scan(&li.ID, &li.Name, &li.Total, &li.Learned, &li.HasNotes); err != nil {
+		if err := rows.Scan(&li.ID, &li.Name, &li.Total, &li.Learned, &li.HasNotes, &li.HasExercises); err != nil {
 			return nil, 0, err
 		}
 		lessons = append(lessons, li)

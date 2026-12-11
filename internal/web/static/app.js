@@ -298,6 +298,16 @@ async function loadTopics() {
   }
 }
 
+function activateTheoryTab(tab) {
+  state.theoryTab = tab;
+  $("theory-tab-bar").querySelectorAll(".tab").forEach((b) =>
+    b.classList.toggle("active", b.dataset.tab === tab));
+  $("theory-notes-panel").hidden = tab !== "notes";
+  $("theory-exercises-panel").hidden = tab !== "exercises";
+  if (tab === "notes") loadTheoryList();
+  else loadTheoryExercises();
+}
+
 async function loadTheoryList() {
   const box = $("theory-lessons");
   box.innerHTML = "";
@@ -318,6 +328,42 @@ async function loadTheoryList() {
     }
   } catch (err) {
     box.innerHTML = `<p class="pinned-empty">${escHtml(err.message)}</p>`;
+  }
+}
+
+async function loadTheoryExercises() {
+  const box = $("theory-exercises");
+  box.innerHTML = "";
+  try {
+    const data = await api("/api/lessons");
+    const withEx = data.lessons.filter((l) => l.hasExercises);
+    if (withEx.length === 0) {
+      box.innerHTML = `<p class="pinned-empty">Упражнения ещё не добавлены</p>`;
+      return;
+    }
+    for (const l of withEx) {
+      const card = document.createElement("div");
+      card.className = "theory-card";
+      card.innerHTML = `<div class="theory-card-title"></div>`;
+      card.firstChild.textContent = l.name;
+      card.addEventListener("click", () => openExercises(l.id, l.name));
+      box.appendChild(card);
+    }
+  } catch (err) {
+    box.innerHTML = `<p class="pinned-empty">${escHtml(err.message)}</p>`;
+  }
+}
+
+async function openExercises(id, title) {
+  $("notes-title").textContent = title + " — упражнения";
+  $("notes-body").innerHTML = `<div class="notes-loading">Загрузка…</div>`;
+  $("notes-overlay").hidden = false;
+  $("notes-panel").hidden = false;
+  try {
+    const data = await api(`/api/exercises?id=${id}`);
+    $("notes-body").innerHTML = renderMarkdown(data.exercises || "_Упражнения не найдены_");
+  } catch (err) {
+    $("notes-body").innerHTML = `<p style="color:var(--bad)">${escHtml(err.message)}</p>`;
   }
 }
 
@@ -623,7 +669,7 @@ function goCards() {
 
 function goTheory() {
   show("theory");
-  loadTheoryList();
+  activateTheoryTab(state.theoryTab || "notes");
 }
 
 async function loadHomeStats() {
@@ -792,6 +838,10 @@ $("btn-pin").addEventListener("click", async () => {
 });
 $("nav-to-cards").addEventListener("click", goCards);
 $("nav-to-theory").addEventListener("click", goTheory);
+$("theory-tab-bar").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab");
+  if (btn) activateTheoryTab(btn.dataset.tab);
+});
 $("setup-back").addEventListener("click", goHome);
 $("theory-back").addEventListener("click", goHome);
 $("quit").addEventListener("click", () => (state.pos > 0 ? finish() : goCards()));

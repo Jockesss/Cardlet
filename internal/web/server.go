@@ -33,6 +33,7 @@ type Store interface {
 	PinnedCards(ctx context.Context) ([]db.Card, error)
 	PinnedCount(ctx context.Context) (int, []int, error)
 	LessonNote(ctx context.Context, id int) (string, error)
+	LessonExercise(ctx context.Context, id int) (string, error)
 }
 
 // Server holds the active session state.
@@ -57,6 +58,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/pinned", s.pinnedList)
 	mux.HandleFunc("POST /api/pin", s.pinToggle)
 	mux.HandleFunc("GET /api/notes", s.lessonNotes)
+	mux.HandleFunc("GET /api/exercises", s.lessonExercises)
 	mux.HandleFunc("POST /api/session", s.session)
 	mux.HandleFunc("POST /api/check", s.check)
 	mux.HandleFunc("GET /api/stats", s.statsReport)
@@ -283,6 +285,21 @@ func (s *Server) lessonNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"notes": notes})
+}
+
+func (s *Server) lessonExercises(w http.ResponseWriter, r *http.Request) {
+	idStr := r.URL.Query().Get("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil || id <= 0 {
+		httpError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	ex, err := s.store.LessonExercise(r.Context(), id)
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "db error: "+err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"exercises": ex})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
