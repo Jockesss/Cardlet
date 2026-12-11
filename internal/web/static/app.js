@@ -191,7 +191,7 @@ async function api(path, body) {
 // ---------- Screens ----------
 
 function show(name) {
-  for (const s of ["setup", "game", "results", "stats"]) $("screen-" + s).hidden = s !== name;
+  for (const s of ["home", "theory", "setup", "game", "results", "stats"]) $("screen-" + s).hidden = s !== name;
 }
 
 // ---------- Setup ----------
@@ -220,7 +220,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem("cardlet.settings")) || {};
     Object.assign(state.settings, saved);
-    if (saved.activeTab) state.activeTab = saved.activeTab;
+    if (saved.activeTab && saved.activeTab !== "theory") state.activeTab = saved.activeTab;
   } catch { /* ignore */ }
   restoreChoice("mode", state.settings.mode);
   restoreChoice("count", state.settings.count);
@@ -299,14 +299,14 @@ async function loadTopics() {
   }
 }
 
-async function loadTheory() {
-  const box = $("theory");
+async function loadTheoryList() {
+  const box = $("theory-lessons");
   box.innerHTML = "";
   try {
     const data = await api("/api/lessons");
     const withNotes = data.lessons.filter((l) => l.hasNotes);
     if (withNotes.length === 0) {
-      box.innerHTML = `<p class="pinned-empty" style="color:var(--muted)">Теория ещё не добавлена</p>`;
+      box.innerHTML = `<p class="pinned-empty">Теория ещё не добавлена</p>`;
       return;
     }
     for (const l of withNotes) {
@@ -318,7 +318,7 @@ async function loadTheory() {
       box.appendChild(card);
     }
   } catch (err) {
-    box.innerHTML = `<p class="pinned-empty" style="color:var(--muted)">${err.message}</p>`;
+    box.innerHTML = `<p class="pinned-empty">${escHtml(err.message)}</p>`;
   }
 }
 
@@ -329,13 +329,9 @@ function activateTab(tab, load = true) {
   $("lessons").hidden = tab !== "lessons";
   $("topics").hidden = tab !== "topics";
   $("pinned").hidden = tab !== "pinned";
-  $("theory").hidden = tab !== "theory";
-  // Hide start button on theory tab (reading mode, not quiz)
-  $("start").hidden = tab === "theory";
   if (load) {
     if (tab === "lessons") loadLessons();
     else if (tab === "topics") loadTopics();
-    else if (tab === "theory") loadTheory();
     else loadPinned();
   }
   localStorage.setItem("cardlet.settings", JSON.stringify({ ...state.settings, activeTab: state.activeTab }));
@@ -617,11 +613,29 @@ function speak(text, lang = "en-GB") {
 }
 
 function goHome() {
+  show("home");
+  loadHomeStats();
+}
+
+function goCards() {
   show("setup");
   if (state.activeTab === "topics") loadTopics();
   else if (state.activeTab === "pinned") loadPinned();
-  else if (state.activeTab === "theory") loadTheory();
   else loadLessons();
+}
+
+function goTheory() {
+  show("theory");
+  loadTheoryList();
+}
+
+async function loadHomeStats() {
+  try {
+    const data = await api("/api/lessons");
+    $("home-cards-count").textContent = data.total + " слов";
+    const withNotes = (data.lessons || []).filter(l => l.hasNotes).length;
+    $("home-theory-count").textContent = withNotes + " уроков";
+  } catch {}
 }
 
 // ---------- Stats ----------
@@ -779,12 +793,15 @@ $("btn-pin").addEventListener("click", async () => {
     console.error("pin error:", err);
   }
 });
-$("quit").addEventListener("click", () => (state.pos > 0 ? finish() : goHome()));
-$("btn-new").addEventListener("click", goHome);
+$("nav-to-cards").addEventListener("click", goCards);
+$("nav-to-theory").addEventListener("click", goTheory);
+$("setup-back").addEventListener("click", goHome);
+$("theory-back").addEventListener("click", goHome);
+$("quit").addEventListener("click", () => (state.pos > 0 ? finish() : goCards()));
+$("btn-new").addEventListener("click", goCards);
 $("btn-retry-missed").addEventListener("click", retryMissed);
-$("logo").addEventListener("click", (e) => { e.preventDefault(); goHome(); });
 $("open-stats").addEventListener("click", openStats);
-$("stats-back").addEventListener("click", goHome);
+$("stats-back").addEventListener("click", goCards);
 
 document.addEventListener("keydown", (e) => {
   if ($("screen-game").hidden) return;
@@ -805,6 +822,5 @@ if ("speechSynthesis" in window) {
 api("/api/pinned").then(d => (d.ids || []).forEach(id => pinnedSet.add(id))).catch(() => {});
 
 loadSettings();
-if (state.activeTab === "topics") loadTopics();
-else if (state.activeTab === "pinned") loadPinned();
-else loadLessons();
+show("home");
+loadHomeStats();
