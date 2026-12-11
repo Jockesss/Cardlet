@@ -619,9 +619,7 @@ function goHome() {
 
 function goCards() {
   show("setup");
-  if (state.activeTab === "topics") loadTopics();
-  else if (state.activeTab === "pinned") loadPinned();
-  else loadLessons();
+  activateTab(state.activeTab);
 }
 
 function goTheory() {
