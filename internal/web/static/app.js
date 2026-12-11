@@ -242,7 +242,6 @@ async function loadLessons() {
   const box = $("lessons");
   try {
     const data = await api("/api/lessons");
-    $("deck-info").textContent = `${data.total} слов`;
     const lessons = [{ name: "", total: data.total, learned: data.lessons.reduce((a, l) => a + l.learned, 0) }, ...data.lessons];
     box.innerHTML = "";
     for (const l of lessons) {
