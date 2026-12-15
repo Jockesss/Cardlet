@@ -184,10 +184,11 @@ func (d *DB) LessonNote(ctx context.Context, id int) (string, error) {
 	return notes, err
 }
 
-// SaveLessonNote upserts markdown notes for a lesson (matched by name).
+// SaveLessonNote upserts markdown notes for a lesson, creating the lesson row if needed.
 func (d *DB) SaveLessonNote(ctx context.Context, name, notes string) error {
-	_, err := d.pool.Exec(ctx,
-		`UPDATE lessons SET notes = $1 WHERE name = $2`, notes, name)
+	_, err := d.pool.Exec(ctx, `
+		INSERT INTO lessons (name, notes) VALUES ($2, $1)
+		ON CONFLICT (name) DO UPDATE SET notes = $1`, notes, name)
 	return err
 }
 
@@ -201,10 +202,11 @@ func (d *DB) LessonExercise(ctx context.Context, id int) (string, error) {
 	return ex, err
 }
 
-// SaveLessonExercise upserts markdown exercises for a lesson (matched by name).
+// SaveLessonExercise upserts markdown exercises for a lesson, creating the lesson row if needed.
 func (d *DB) SaveLessonExercise(ctx context.Context, name, exercises string) error {
-	_, err := d.pool.Exec(ctx,
-		`UPDATE lessons SET exercises = $1 WHERE name = $2`, exercises, name)
+	_, err := d.pool.Exec(ctx, `
+		INSERT INTO lessons (name, exercises) VALUES ($2, $1)
+		ON CONFLICT (name) DO UPDATE SET exercises = $1`, exercises, name)
 	return err
 }
 
@@ -275,7 +277,7 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 		       l.notes != '',
 		       l.exercises != ''
 		FROM lessons l
-		JOIN cards c ON c.lesson_id = l.id
+		LEFT JOIN cards c ON c.lesson_id = l.id
 		GROUP BY l.id, l.name, l.notes, l.exercises
 		ORDER BY l.id
 	`)

@@ -242,7 +242,8 @@ async function loadLessons() {
   const box = $("lessons");
   try {
     const data = await api("/api/lessons");
-    const lessons = [{ name: "", total: data.total, learned: data.lessons.reduce((a, l) => a + l.learned, 0) }, ...data.lessons];
+    const withCards = data.lessons.filter((l) => l.total > 0);
+    const lessons = [{ name: "", total: data.total, learned: withCards.reduce((a, l) => a + l.learned, 0) }, ...withCards];
     box.innerHTML = "";
     for (const l of lessons) {
       box.appendChild(makeTile(l.name, l.name || "Все уроки", l.total, l.learned));
