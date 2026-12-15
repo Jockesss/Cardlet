@@ -279,7 +279,12 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 		FROM lessons l
 		LEFT JOIN cards c ON c.lesson_id = l.id
 		GROUP BY l.id, l.name, l.notes, l.exercises
-		ORDER BY l.id
+		ORDER BY
+		  CASE WHEN l.name ~ '^[0-9]+'
+		       THEN (REGEXP_REPLACE(l.name, '^([0-9]+).*', '\1'))::integer
+		       ELSE 0
+		  END,
+		  l.name
 	`)
 	if err != nil {
 		return nil, 0, err
