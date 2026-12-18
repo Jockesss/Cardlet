@@ -170,6 +170,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 		);
 		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS notes      TEXT NOT NULL DEFAULT '';
 		ALTER TABLE lessons ADD COLUMN IF NOT EXISTS exercises  TEXT NOT NULL DEFAULT '';
+		CREATE INDEX IF NOT EXISTS cards_lesson_id_idx ON cards(lesson_id);
 	`)
 	return err
 }
@@ -278,7 +279,7 @@ func (d *DB) Lessons(ctx context.Context) ([]LessonInfo, int, error) {
 		       l.exercises != ''
 		FROM lessons l
 		LEFT JOIN cards c ON c.lesson_id = l.id
-		GROUP BY l.id, l.name, l.notes, l.exercises
+		GROUP BY l.id
 		ORDER BY
 		  CASE WHEN l.name ~ '^[0-9]+'
 		       THEN (REGEXP_REPLACE(l.name, '^([0-9]+).*', '\1'))::integer
@@ -434,43 +435,31 @@ func (d *DB) AssignTopics(ctx context.Context) error {
 
 // Record saves one practice attempt for a card.
 func (d *DB) Record(ctx context.Context, cardID int, correct bool) error {
-	var prevCorrect, prevWrong, prevStreak int
-	var hRaw []byte
-
-	err := d.pool.QueryRow(ctx, `
-		SELECT correct, wrong, streak, history FROM card_stats WHERE card_id = $1
-	`, cardID).Scan(&prevCorrect, &prevWrong, &prevStreak, &hRaw)
-
-	var h []bool
-	if err == nil {
-		_ = json.Unmarshal(hRaw, &h)
+	inc := func(b bool) int {
+		if b {
+			return 1
+		}
+		return 0
 	}
-
-	h = append(h, correct)
-	if len(h) > historyLen {
-		h = h[len(h)-historyLen:]
-	}
-	hBytes, _ := json.Marshal(h)
-
-	newCorrect, newWrong, newStreak := prevCorrect, prevWrong, prevStreak
-	if correct {
-		newCorrect++
-		newStreak++
-	} else {
-		newWrong++
-		newStreak = 0
-	}
-
-	_, err = d.pool.Exec(ctx, `
+	_, err := d.pool.Exec(ctx, `
 		INSERT INTO card_stats (card_id, correct, wrong, streak, history, last_seen)
-		VALUES ($1, $2, $3, $4, $5, NOW())
+		VALUES ($1, $2, $3, $2, jsonb_build_array($4), NOW())
 		ON CONFLICT (card_id) DO UPDATE SET
-			correct   = $2,
-			wrong     = $3,
-			streak    = $4,
-			history   = $5,
+			correct   = card_stats.correct + $2,
+			wrong     = card_stats.wrong   + $3,
+			streak    = CASE WHEN $4 THEN card_stats.streak + 1 ELSE 0 END,
+			history   = (
+				SELECT jsonb_agg(v ORDER BY ord)
+				FROM (
+					SELECT value AS v, ordinality AS ord
+					FROM jsonb_array_elements(card_stats.history) WITH ORDINALITY
+					WHERE ordinality > GREATEST(0, jsonb_array_length(card_stats.history) - 9)
+					UNION ALL
+					SELECT to_jsonb($4::bool), 10000
+				) t
+			),
 			last_seen = NOW()
-	`, cardID, newCorrect, newWrong, newStreak, hBytes)
+	`, cardID, inc(correct), inc(!correct), correct)
 	return err
 }
 
