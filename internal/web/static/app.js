@@ -14,6 +14,62 @@ async function fetchLessons() {
 }
 function invalidateLessonsCache() { _lessonsCache = null; }
 
+// ---------- Client-side answer check (mirrors internal/quiz/check.go) ----------
+
+const _parens = /\([^)]*\)|\[[^\]]*\]/g;
+const _possessive = /\b(my|his|her|its|our|their|one's|someone's)\b/g;
+
+function _normalize(s, english) {
+  s = s.toLowerCase();
+  s = s.replace(/ё/g, "е");
+  s = s.replace(/[''`]/g, "'");
+  s = s.replace(_parens, " ");
+  s = s.replace(/[^\p{L}\d'/]/gu, " ");
+  s = s.replace(/\s+/g, " ").trim();
+  if (english) {
+    s = s.replace(/^to /, "");
+    s = s.replace(_possessive, "your");
+  }
+  return s;
+}
+
+function _variants(answer, english) {
+  const seen = new Set(), out = [];
+  const add = (v) => { v = _normalize(v, english); if (v && !seen.has(v)) { seen.add(v); out.push(v); } };
+  add(answer);
+  const base = answer.replace(_parens, " ");
+  for (const p of base.split(/[/,;]/)) add(p);
+  return out;
+}
+
+function _levenshtein(a, b) {
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+function checkLocal(input, accepted, english) {
+  const inp = _normalize(input, english);
+  if (!inp) return "wrong";
+  let best = "wrong";
+  for (const a of accepted) {
+    for (const v of _variants(a, english)) {
+      if (inp === v) return "correct";
+      const n = [...v].length;
+      const allowed = n < 4 ? 0 : n < 8 ? 1 : 2;
+      if (allowed > 0 && Math.abs([...inp].length - n) <= allowed &&
+          _levenshtein([...inp], [...v]) <= allowed)
+        best = "typo";
+    }
+  }
+  return best;
+}
+
 // ---------- Markdown renderer ----------
 
 function escHtml(s) {
@@ -494,25 +550,33 @@ function showHint() {
   $("answer").focus();
 }
 
-async function submit(answer) {
+function submit(answer) {
   if (state.answered) return;
   const q = state.current;
   state.answered = true;
   $("answer").disabled = true;
 
-  let r;
-  try {
-    r = await api("/api/check", { id: q.id, dir: q.dir, answer });
-  } catch (err) {
-    state.answered = false;
-    $("answer").disabled = false;
-    alert(err.message);
-    return;
-  }
+  // Check locally — instant, no network wait.
+  const correctAnswer = q.dir === "ru-en" ? q.english : q.russian;
+  const accepted = [correctAnswer];
+  const english = q.dir === "ru-en";
+  const verdict = checkLocal(answer, accepted, english);
+
+  // Fire stats to server in background — don't await.
+  api("/api/check", { id: q.id, dir: q.dir, answer }).catch(() => {});
+
+  const r = {
+    verdict,
+    answer: correctAnswer,
+    transcription: q.transcription || "",
+    example: q.example || "",
+    english: q.english,
+    russian: q.russian,
+  };
   state.lastResult = r;
 
-  const ok = r.verdict !== "wrong";
-  const kind = r.verdict === "correct" ? "ok" : r.verdict === "typo" ? "warn" : "bad";
+  const ok = verdict !== "wrong";
+  const kind = verdict === "correct" ? "ok" : verdict === "typo" ? "warn" : "bad";
   const titles = {
     ok: state.usedHint ? "Верно (с подсказкой)" : "Верно!",
     warn: "Почти — правильное написание:",
@@ -521,8 +585,8 @@ async function submit(answer) {
 
   $("fb-title").textContent = titles[kind];
   $("fb-answer").textContent = r.answer;
-  $("fb-transcription").textContent = r.transcription || "";
-  $("fb-example").innerHTML = mdBold(r.example || "");
+  $("fb-transcription").textContent = r.transcription;
+  $("fb-example").innerHTML = mdBold(r.example);
   $("btn-override").hidden = ok || !answer;
   $("actions").hidden = true;
   $("hint").hidden = true;

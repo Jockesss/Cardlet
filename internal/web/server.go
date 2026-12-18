@@ -101,6 +101,8 @@ type question struct {
 	Lesson        string `json:"lesson"`
 	Hint          string `json:"hint"`
 	English       string `json:"english"`
+	Russian       string `json:"russian"`
+	Example       string `json:"example,omitempty"`
 }
 
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +155,10 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 		if dir != "ru-en" && dir != "en-ru" {
 			dir = [2]string{"ru-en", "en-ru"}[rand.IntN(2)]
 		}
-		q := question{ID: c.ID, Dir: dir, Lesson: c.Lesson, English: c.English}
+		q := question{
+			ID: c.ID, Dir: dir, Lesson: c.Lesson,
+			English: c.English, Russian: c.Russian, Example: c.Example,
+		}
 		if dir == "ru-en" {
 			q.Prompt, q.Hint = c.Russian, quiz.Hint(c.English)
 		} else {
