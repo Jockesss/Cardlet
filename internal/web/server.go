@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/Jockesss/cardlet/internal/db"
@@ -52,7 +53,7 @@ func New(store Store) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(staticFS, "static")
-	mux.Handle("GET /", http.FileServerFS(static))
+	mux.Handle("GET /", withCache(http.FileServerFS(static)))
 	mux.HandleFunc("GET /api/lessons", s.lessons)
 	mux.HandleFunc("GET /api/topics", s.topics)
 	mux.HandleFunc("GET /api/pinned", s.pinnedList)
@@ -189,6 +190,9 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if idx == nil {
+		idx = quiz.NewIndex(nil)
+	}
 
 	dir := quiz.EnToRu
 	answer := c.Russian
@@ -300,6 +304,19 @@ func (s *Server) lessonExercises(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"exercises": ex})
+}
+
+// withCache adds 1-hour Cache-Control for JS/CSS assets; HTML gets no-cache.
+func withCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, ".js"), strings.HasSuffix(r.URL.Path, ".css"):
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		default:
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

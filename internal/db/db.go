@@ -406,7 +406,7 @@ func (d *DB) AssignTopics(ctx context.Context) error {
 			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '11. Telling the time') THEN 'Время'
 			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('15. Negatives with to be','16. More negatives')) THEN 'Грамматика'
 			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('13. Describing your day','14. Describing your week')) THEN 'Распорядок'
-			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '10. Talking about your job')
+			WHEN lesson_id IN (SELECT id FROM lessons WHERE name IN ('9. Jobs','10. Talking about your job'))
 			     AND (english ILIKE '%doctor%' OR english ILIKE '%nurse%' OR english ILIKE '%teacher%'
 			          OR english ILIKE '%lawyer%' OR english ILIKE '%engineer%' OR english ILIKE '%manager%'
 			          OR english ILIKE '%developer%' OR english ILIKE '%designer%' OR english ILIKE '%accountant%'
@@ -414,9 +414,16 @@ func (d *DB) AssignTopics(ctx context.Context) error {
 			          OR english ILIKE '%builder%' OR english ILIKE '%programmer%' OR english ILIKE '%tester%'
 			          OR english ILIKE '%receptionist%' OR english ILIKE '%hairdresser%' OR english ILIKE '%plumber%'
 			          OR english ILIKE '%carpenter%' OR english ILIKE '%waiter%' OR english ILIKE '%police%'
-			          OR english ILIKE '%assistant%' OR english ILIKE '%cook%' OR english ILIKE '%sales%')
+			          OR english ILIKE '%assistant%' OR english ILIKE '%cook%' OR english ILIKE '%sales%'
+			          OR english ILIKE '%dentist%' OR english ILIKE '%vet%' OR english ILIKE '%mechanic%'
+			          OR english ILIKE '%electrician%' OR english ILIKE '%firefighter%' OR english ILIKE '%judge%'
+			          OR english ILIKE '%pilot%' OR english ILIKE '%scientist%' OR english ILIKE '%actor%'
+			          OR english ILIKE '%artist%' OR english ILIKE '%cleaner%' OR english ILIKE '%farmer%'
+			          OR english ILIKE '%gardener%' OR english ILIKE '%businessman%' OR english ILIKE '%businesswoman%'
+			          OR english ILIKE '%construction%' OR english ILIKE '%waitress%')
 			THEN 'Профессии'
 			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '10. Talking about your job') THEN 'Работа'
+			WHEN lesson_id = (SELECT id FROM lessons WHERE name = '20. Places in town') THEN 'Город'
 			WHEN (english ILIKE '%jacket%' OR english ILIKE '%coat%' OR english ILIKE '%hoodie%'
 			      OR english ILIKE '%shirt%' OR english ILIKE '%jeans%' OR english ILIKE '%trousers%'
 			      OR english ILIKE '%pants%' OR english ILIKE '%shoes%' OR english ILIKE '%boots%'

@@ -4,6 +4,16 @@ const $ = (id) => document.getElementById(id);
 
 const pinnedSet = new Set(); // card IDs currently pinned
 
+// ---------- Lessons cache ----------
+// /api/lessons is called on home, cards setup, and both theory tabs.
+// Cache it for the page session; invalidate after a card is learned.
+let _lessonsCache = null;
+async function fetchLessons() {
+  if (!_lessonsCache) _lessonsCache = api("/api/lessons");
+  return _lessonsCache;
+}
+function invalidateLessonsCache() { _lessonsCache = null; }
+
 // ---------- Markdown renderer ----------
 
 function escHtml(s) {
@@ -241,7 +251,7 @@ function makeTile(name, displayName, total, learned) {
 async function loadLessons() {
   const box = $("lessons");
   try {
-    const data = await api("/api/lessons");
+    const data = await fetchLessons();
     const withCards = data.lessons.filter((l) => l.total > 0);
     const lessons = [{ name: "", total: data.total, learned: withCards.reduce((a, l) => a + l.learned, 0) }, ...withCards];
     box.innerHTML = "";
@@ -313,7 +323,7 @@ async function loadTheoryList() {
   const box = $("theory-lessons");
   box.innerHTML = "";
   try {
-    const data = await api("/api/lessons");
+    const data = await fetchLessons();
     const withNotes = data.lessons.filter((l) => l.hasNotes);
     if (withNotes.length === 0) {
       box.innerHTML = `<p class="pinned-empty">Теория ещё не добавлена</p>`;
@@ -336,7 +346,7 @@ async function loadTheoryExercises() {
   const box = $("theory-exercises");
   box.innerHTML = "";
   try {
-    const data = await api("/api/lessons");
+    const data = await fetchLessons();
     const withEx = data.lessons.filter((l) => l.hasExercises);
     if (withEx.length === 0) {
       box.innerHTML = `<p class="pinned-empty">Упражнения ещё не добавлены</p>`;
@@ -675,7 +685,7 @@ function goTheory() {
 
 async function loadHomeStats() {
   try {
-    const data = await api("/api/lessons");
+    const data = await fetchLessons();
     $("home-cards-count").textContent = data.total + " слов";
     const withNotes = (data.lessons || []).filter(l => l.hasNotes).length;
     $("home-theory-count").textContent = withNotes + " уроков";
