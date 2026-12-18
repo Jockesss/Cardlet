@@ -189,6 +189,9 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request) {
 			httpError(w, http.StatusBadRequest, "unknown card "+strconv.Itoa(req.ID))
 			return
 		}
+		// Card is not in the current session index (e.g. user switched sessions
+		// mid-quiz). Build a minimal single-card index so Accepted() works.
+		idx = quiz.NewIndex([]deck.Card{db.ToDeckCard(c)})
 	}
 	if idx == nil {
 		idx = quiz.NewIndex(nil)
