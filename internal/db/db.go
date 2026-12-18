@@ -454,7 +454,7 @@ func (d *DB) Record(ctx context.Context, cardID int, correct bool) error {
 		ON CONFLICT (card_id) DO UPDATE SET
 			correct   = card_stats.correct + $2,
 			wrong     = card_stats.wrong   + $3,
-			streak    = CASE WHEN $4 THEN card_stats.streak + 1 ELSE 0 END,
+			streak    = CASE WHEN $4::bool THEN card_stats.streak + 1 ELSE 0 END,
 			history   = (
 				SELECT jsonb_agg(v ORDER BY ord)
 				FROM (
