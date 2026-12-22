@@ -510,7 +510,9 @@ function nextQuestion() {
   state.asked.add(q.id);
 
   $("q-dir").textContent = q.dir === "ru-en" ? "RU → EN" : "EN → RU";
-  $("q-section").textContent = q.section || q.lesson || "";
+  // Show only the lesson number to avoid leaking vocabulary words from the topic name.
+  const _lessonNum = (q.lesson || "").match(/^(\d+)\./);
+  $("q-section").textContent = q.section || (_lessonNum ? "Ур.\u00A0" + _lessonNum[1] : q.lesson) || "";
   $("q-retry").hidden = !retry;
   $("q-prompt").textContent = q.prompt;
   $("q-transcription").textContent = q.transcription || "";
